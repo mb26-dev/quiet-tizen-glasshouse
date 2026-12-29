@@ -1,0 +1,24 @@
+# Example Home Assistant script: show a message on the TV.
+# Quiet Home listens on the HA event bus for "quiet_home_notify".
+alias: TV Popup
+mode: queued
+fields:
+  title:
+    description: Headline
+    example: Washing machine
+  message:
+    description: Text below the headline
+    example: The cycle is finished.
+  color:
+    description: Accent colour (red, amber, teal, green, cyan, indigo, pink, grey)
+    example: teal
+  duration:
+    description: Seconds on screen
+    example: 15
+sequence:
+  - event: quiet_home_notify
+    event_data:
+      title: "{{ title | default('Home Assistant') }}"
+      message: "{{ message | default('') }}"
+      color: "{{ color | default('teal') }}"
+      duration: "{{ duration | default(15) | int }}"

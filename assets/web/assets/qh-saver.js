@@ -1,0 +1,140 @@
+/*
+ * Quiet Home screen saver for the Glasshouse Home page (Samsung Tizen port).
+ * Quiet Home calls qhSaver(true) after the idle time and qhSaver(false) on a key.
+ * Shows a large clock, the date, the weather and up to four Home Assistant values
+ * on black, in Glasshouse's type (Outfit / Manrope). The block drifts a little every
+ * minute against burn-in and is dimmer at night. The first key only ends the saver.
+ */
+(function () {
+  var on = false, root = null, block = null, timer = null, dataTimer = null, lastData = 0;
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+    'September', 'October', 'November', 'December'];
+  var ICONS = {
+    thermometer: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
+    flash: '<path d="M13 3 5 14h6l-1 7 8-11h-6l1-7z"/>',
+    home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.8V20h13V9.8"/>',
+    battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/>',
+    dot: '<circle cx="12" cy="12" r="3"/>'
+  };
+  function svg(name) {
+    return '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" ' +
+      'stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || ICONS.dot) + '</svg>';
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function build() {
+    if (root) return;
+    var css = document.createElement('style');
+    css.textContent =
+      '#qhSaver{position:fixed;left:0;top:0;right:0;bottom:0;background:#000;z-index:2147483000;opacity:0;' +
+      'transition:opacity 1.2s ease;pointer-events:none;color:#ece7df;font-family:Manrope,sans-serif}' +
+      '#qhSaver.on{opacity:1}' +
+      '#qhSaver .bg{position:absolute;left:-3%;top:-3%;right:-3%;bottom:-3%;background-size:cover;background-position:center;' +
+      'opacity:.42;transition:opacity 2s ease, transform 60s linear}' +
+      '#qhSaver .shade{position:absolute;left:0;top:0;right:0;bottom:0;background:radial-gradient(ellipse at center, rgba(0,0,0,.25) 0%, rgba(0,0,0,.7) 100%)}' +
+      '#qhSaver .blk{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;' +
+      'transition:margin 4s ease, opacity 1.5s ease;white-space:nowrap}' +
+      '#qhSaver .time{font-family:Outfit,sans-serif;font-weight:300;font-size:230px;line-height:1;letter-spacing:-4px}' +
+      '#qhSaver .time i{font-style:normal;opacity:.55;padding:0 4px}' +
+      '#qhSaver .date{font-size:42px;margin-top:18px;opacity:.75}' +
+      '#qhSaver .wx{font-size:30px;margin-top:10px;opacity:.55}' +
+      '#qhSaver .vals{display:flex;justify-content:center;margin-top:64px}' +
+      '#qhSaver .val{padding:0 46px;border-left:1px solid rgba(255,255,255,.18)}' +
+      '#qhSaver .val:first-child{border-left:0}' +
+      '#qhSaver .v{display:flex;align-items:center;justify-content:center;font-size:48px;font-family:Outfit,sans-serif;font-weight:400}' +
+      '#qhSaver .v svg{margin-right:12px;opacity:.75}' +
+      '#qhSaver .l{font-size:26px;opacity:.55;margin-top:8px}';
+    document.head.appendChild(css);
+    root = document.createElement('div');
+    root.id = 'qhSaver';
+    root.innerHTML = '<div class="bg"></div><div class="shade"></div><div class="blk"><div class="time"></div><div class="date"></div><div class="wx"></div><div class="vals"></div></div>';
+    document.body.appendChild(root);
+    block = root.querySelector('.blk');
+  }
+
+  // The same time-of-day picture Glasshouse Home uses, darker, slowly drifting.
+  var bgSlot = '', bgFlip = false;
+  function slotOf(h) { return h < 6 ? 'night' : h < 11 ? 'morning' : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'night'; }
+  function updateBg(d, night) {
+    var bg = root.querySelector('.bg'), slot = slotOf(d.getHours());
+    if (slot !== bgSlot) { bgSlot = slot; bg.style.backgroundImage = 'url(/api/home/wallpaper?slot=' + slot + '&v=saver)'; }
+    bg.style.opacity = night ? '0.28' : '0.42';
+    bgFlip = !bgFlip;
+    bg.style.transform = bgFlip ? 'scale(1.04) translate(-1%, -0.5%)' : 'scale(1.0) translate(0, 0)';
+  }
+  function tick() {
+    var d = new Date();
+    root.querySelector('.time').innerHTML = pad(d.getHours()) + '<i>:</i>' + pad(d.getMinutes());
+    root.querySelector('.date').textContent = DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+    var h = d.getHours(), night = h >= 22 || h < 6;
+    block.style.opacity = night ? '0.5' : '1';
+    updateBg(d, night);
+    // a small drift every minute, against burn-in
+    block.style.marginLeft = Math.round((Math.random() * 2 - 1) * 120) + 'px';
+    block.style.marginTop = Math.round((Math.random() * 2 - 1) * 70) + 'px';
+    if (Date.now() - lastData > 55000) loadData();
+  }
+
+  function getJson(url, cb) {
+    try {
+      var x = new XMLHttpRequest();
+      x.open('GET', url + (url.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), true);
+      x.timeout = 8000;
+      x.onload = function () { try { cb(JSON.parse(x.responseText)); } catch (e) { cb(null); } };
+      x.onerror = x.ontimeout = function () { cb(null); };
+      x.send();
+    } catch (e) { cb(null); }
+  }
+
+  var WX = { 'clear-night': 'Clear night', cloudy: 'Cloudy', fog: 'Fog', hail: 'Hail', lightning: 'Thunder',
+    'lightning-rainy': 'Thunderstorm', partlycloudy: 'Partly cloudy', pouring: 'Heavy rain', rainy: 'Rain',
+    snowy: 'Snow', 'snowy-rainy': 'Sleet', sunny: 'Sunny', windy: 'Windy', 'windy-variant': 'Windy' };
+
+  function loadData() {
+    lastData = Date.now();
+    getJson('/api/home/weather', function (w) {
+      var el = root.querySelector('.wx');
+      if (w && w.ok && typeof w.temp === 'number') {
+        el.textContent = Math.round(w.temp) + '°  ·  ' + (WX[w.condition] || w.condition || '') + (w.city ? '  ·  ' + w.city : '');
+      } else el.textContent = '';
+    });
+    getJson('/api/home/info', function (r) {
+      var lines = (r && r.ok && r.lines) || [], html = '';
+      for (var i = 0; i < lines.length && i < 4; i++) {
+        var l = lines[i];
+        if (!l.v) continue;
+        var unit = l.unit || '';
+        var val = esc(l.v) + (unit ? (/^[°%]/.test(unit) ? '' : ' ') + esc(unit) : '');
+        html += '<div class="val"><div class="v">' + svg(l.icon) + val + '</div><div class="l">' + esc(l.label) + '</div></div>';
+      }
+      root.querySelector('.vals').innerHTML = html;
+    });
+  }
+
+  window.qhSaver = function (show) {
+    build();
+    if (show === on) return;
+    on = !!show;
+    if (on) {
+      lastData = 0;
+      tick();
+      root.classList.add('on');
+      timer = setInterval(tick, 60000);
+      // the clock changes on the minute: one quick catch-up after the first tick
+      setTimeout(function () { if (on) tick(); }, (60 - new Date().getSeconds()) * 1000 + 200);
+    } else {
+      root.classList.remove('on');
+      if (timer) { clearInterval(timer); timer = null; }
+    }
+  };
+
+  // The key that ends the saver does nothing else on the page.
+  window.addEventListener('keydown', function (e) {
+    if (!on) return;
+    window.qhSaver(false);
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+})();

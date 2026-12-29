@@ -1,0 +1,102 @@
+[
+  {
+    "Name": "Netflix",
+    "Id": "org.tizen.netflix-app",
+    "Asset": "app-icons/netflix.png",
+    "Description": "Movies & series",
+    "Fit": "contain",
+    "Background": "#000000",
+    "Width": 512,
+    "Height": 512
+  },
+  {
+    "Name": "YouTube",
+    "Id": "9Ur5IzDKqV.TizenYouTube",
+    "Asset": "app-icons/youtube.png",
+    "Description": "Videos",
+    "Fit": "contain",
+    "Background": "#FFFFFF",
+    "Width": 512,
+    "Height": 512
+  },
+  {
+    "Name": "Prime Video",
+    "Id": "org.tizen.primevideo",
+    "Asset": "app-icons/prime.png",
+    "Description": "Movies & series",
+    "Fit": "contain",
+    "Background": "#0F79AF",
+    "Width": 512,
+    "Height": 512
+  },
+  {
+    "Name": "Disney+",
+    "Id": "fiZNCxMSEA.hotstar",
+    "Asset": "app-icons/disney.png",
+    "Description": "Movies & series",
+    "Fit": "contain",
+    "Background": "#021727",
+    "Width": 512,
+    "Height": 512
+  },
+  {
+    "Name": "Apple TV",
+    "Id": "com.samsung.tv.aria-video",
+    "Asset": "app-icons/appletv.png",
+    "Description": "Movies & series",
+    "Fit": "contain",
+    "Background": "#0A0A0A",
+    "Width": 512,
+    "Height": 512
+  },
+  {
+    "Name": "Spotify",
+    "Id": "rJeHak5zRg.Spotify",
+    "Asset": "app-icons/spotify.png",
+    "Description": "Music & podcasts",
+    "Fit": "contain",
+    "Background": "#121212",
+    "Width": 512,
+    "Height": 512
+  },
+  {
+    "Name": "Twitch",
+    "Id": "Jz7aUrV2Q4.Twitch",
+    "Asset": "app-icons/twitch.png",
+    "Description": "Live streams",
+    "Fit": "contain",
+    "Background": "#0E0E10",
+    "Width": 512,
+    "Height": 512
+  },
+  {
+    "Name": "TikTok",
+    "Id": "9FhM0cODbY.TikTokTV",
+    "Asset": "app-icons/tiktok.png",
+    "Description": "Short videos",
+    "Fit": "contain",
+    "Background": "#000000",
+    "Width": 512,
+    "Height": 512
+  },
+  {
+    "Name": "Internet",
+    "Id": "org.tizen.browser",
+    "Asset": "app-icons/internet.png",
+    "Description": "Web browser",
+    "Fit": "contain",
+    "Background": "#202030",
+    "Width": 512,
+    "Height": 512
+  },
+  {
+    "Name": "Apps",
+    "Id": "com.samsung.tv.store",
+    "Asset": "app-icons/store.png",
+    "Description": "App store",
+    "Fit": "contain",
+    "Background": "#0D1B3E",
+    "Width": 512,
+    "Height": 512
+  }
+]

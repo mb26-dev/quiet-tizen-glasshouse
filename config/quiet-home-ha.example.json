@@ -1,0 +1,23 @@
+{
+  "url": "http://homeassistant.local:8123",
+  "token": "PASTE-A-LONG-LIVED-ACCESS-TOKEN-HERE",
+  "weather": "weather.home",
+  "weather_city": "Home",
+  "poll_seconds": 30,
+  "glass_home": true,
+  "web_home": true,
+  "lan_key": "",
+  "values": [
+    { "entity": "sensor.outdoor_temperature", "label": "Outside", "decimals": 1 },
+    { "entity": "sensor.living_room_temperature", "label": "Living room", "decimals": 1 },
+    { "entity": "sensor.living_room_pm2_5", "label": "PM2.5", "decimals": 0 },
+    { "entity": "sensor.house_power", "label": "Power", "decimals": 0 }
+  ],
+  "cards": [
+    { "entity": "light.tv_spots", "label": "TV spots" },
+    { "entity": "light.living_room_path", "label": "Path" },
+    { "entity": "light.living_room_ceiling", "label": "Ceiling" },
+    { "entity": "light.nightlight", "label": "Nightlight" },
+    { "entity": "fan.air_purifier", "label": "Air purifier" }
+  ]
+}
