@@ -22,6 +22,7 @@ public sealed class GlasshouseBackend
     public Func<int, bool> OpenPort;         // HDMI port -> ok
     public Action OpenNative;                 // the escape tile: Quiet Home's own pages
     public Action Raise;                      // another Quiet Home copy handed its launch to us
+    public Action Handover;                   // a newer copy (the one amd launched) takes over; we exit
     public Action<string> Note;               // debug log
     public string WallDir;                    // folder with wall-<slot>.(jpg|png|svg)
     public string DefaultLayoutFile;          // layout from Glasshouse's defaults (layout-default.json)
@@ -60,6 +61,7 @@ public sealed class GlasshouseBackend
                 case "/api/home/wallpaper": return Wallpaper(q.TryGetValue("slot", out var slot) ? slot : "night");
                 case "/api/qh/notify": TvNotify.Pending = string.IsNullOrWhiteSpace(body) ? "{}" : body; return Ok(new Dictionary<string, object> { ["ok"] = true });
                 case "/api/qh/raise": Raise?.Invoke(); return Ok(new Dictionary<string, object> { ["ok"] = true });
+                case "/api/qh/handover": Handover?.Invoke(); return Ok(new Dictionary<string, object> { ["ok"] = true });
                 case "/api/ha/bar/state": return Ok(GlasshouseHa.State());
                 case "/api/ha/bar/act": return Ok(GlasshouseHa.Act(ParseObject(body) ?? new Dictionary<string, object>()));
                 case "/api/ha/bar/page": return Ok(new Dictionary<string, object> { ["ok"] = true, ["page"] = "" });

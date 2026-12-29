@@ -151,8 +151,15 @@ public static class LanApi
             Task.Run(Loop);
             DebugLog.Info("Lan", "listening on " + Port);
         }
-        catch (Exception ex) { DebugLog.Info("Lan", "port " + Port + " not available: " + ex.Message); listener = null; }
+        catch (Exception ex)
+        {
+            listener = null;
+            // after a hand-over the old copy may still hold the port for a moment
+            if (++startTries <= 10) { DebugLog.Info("Lan", "port " + Port + " busy, retry " + startTries); Task.Delay(1000).ContinueWith(_ => Start()); }
+            else DebugLog.Info("Lan", "port " + Port + " not available: " + ex.Message);
+        }
     }
+    static int startTries;
 
     static async Task Loop()
     {

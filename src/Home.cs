@@ -1914,6 +1914,11 @@ public sealed class QuietHome : NUIApplication
   b.OpenPort=port=>{BringSourceForeground(12+port);return true;};
   b.OpenNative=()=>{webNativeRequested=true;};
   b.Raise=()=>{raiseRequested=true;};
+  b.Handover=()=>{
+   // amd launched a new copy, so that copy is the one the TV knows about: let it run, we leave
+   try{File.AppendAllText("/tmp/quiet-home-live.log",DateTime.Now.ToString("HH:mm:ss.fff")+" [INFO] Instance: newer copy takes over, pid "+System.Diagnostics.Process.GetCurrentProcess().Id+" exits\n");}catch{}
+   new System.Threading.Thread(()=>{System.Threading.Thread.Sleep(150);try{instanceLock?.Dispose();}catch{}Environment.Exit(0);}){IsBackground=true}.Start();
+  };
   return b;
  }
 
@@ -2072,6 +2077,27 @@ public sealed class QuietHome : NUIApplication
   try{instanceLock=new FileStream("/tmp/quiet-home.lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);return true;}
   catch(IOException){}
   catch(Exception){return true;}
+  // Newest wins: this copy was started by amd for a real launch (Home key, power on), so amd tracks it.
+  // Ask the running copy to leave, then take the lock. If it does not leave, fall back to the old hand-over.
+  try{
+   bool asked=false;
+   for(int port=8131;port<=8139&&!asked;port++){
+    try{
+     var req=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:"+port+"/api/qh/handover");
+     req.Method="POST";req.Timeout=600;req.ContentLength=0;
+     using(var resp=(System.Net.HttpWebResponse)req.GetResponse()){if((int)resp.StatusCode==200)asked=true;}
+    }catch{}
+   }
+   for(int i=0;i<30;i++){
+    System.Threading.Thread.Sleep(200);
+    try{
+     instanceLock=new FileStream("/tmp/quiet-home.lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+     try{File.AppendAllText("/tmp/quiet-home-live.log",DateTime.Now.ToString("HH:mm:ss.fff")+" [INFO] Instance: pid "+System.Diagnostics.Process.GetCurrentProcess().Id+" took over (asked="+asked+")\n");}catch{}
+     System.Threading.Thread.Sleep(300); // let the old copy's ports close
+     return true;
+    }catch(IOException){}
+   }
+  }catch{}
   try{
    for(int port=8131;port<=8139;port++){
     try{
