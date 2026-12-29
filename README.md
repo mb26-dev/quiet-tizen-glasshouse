@@ -29,7 +29,7 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 
 ## Requirements
 
-- A Samsung TV that already runs **Quiet Tizen** (root access via the Quiet Tizen / Opt-quiet-tizen tooling). This repo does not root anything, it only adds to the launcher.
+- A Samsung TV that already runs **Quiet Tizen**. Its tooling takes care of everything: it uses temporary root only while installing files, no permanent root is needed for daily use. This repo does not root anything, it only adds to the launcher.
 - Home Assistant with a long-lived access token.
 - Optional: a rooted Fire TV (Magisk) for the remote key relay.
 
@@ -80,7 +80,7 @@ data:
 Colours: red, amber, teal, green, cyan, indigo, pink, grey.
 
 The popup is its own small window of type Notification, so it shows over HDMI as well.
-That needs the `window.priority.set` privilege for the launcher app. On a rooted TV:
+That needs the `window.priority.set` privilege for the launcher app, set once as root (for example in the same session as the install):
 
 ```sh
 cyad --set-policy --bucket="" --client=User::Pkg::com.samsung.tv.weather-viewer --user=5001 \
