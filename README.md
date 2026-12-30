@@ -137,6 +137,14 @@ With `lan_key` set, the launcher listens on port 8140. Every request needs the h
 2. Put the LAN key into `/data/adb/qh-lan-key` (mode 600).
 3. Copy the script to `/data/adb/service.d/` (mode 755) and reboot the stick.
 
+## Testers wanted
+
+Quiet Home is tested on a Samsung UA75BU8100 (2022, Tizen 6.5). Quiet Tizen also runs on newer Tizen versions, so Quiet Home most likely does too, but I can only test on what I have. If you try it on another model, please open an issue with your model, Tizen version and what worked or did not.
+
+| Model | Year | Tizen | Status |
+|---|---|---|---|
+| UA75BU8100 | 2022 | 6.5 | works |
+
 ## Credits
 
 A big thank you to the projects this stands on. None of this would exist without them:
