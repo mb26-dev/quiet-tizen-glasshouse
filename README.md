@@ -132,9 +132,11 @@ With `lan_key` set, the launcher listens on port 8140. Every request needs the h
 
 ## Credits
 
-- [Glasshouse](https://github.com/rorygallagher2024/glasshouse) by Rory Gallagher (MIT), the UI this is all about.
-- [Quiet Tizen](https://github.com/jss8649/quiet-tizen) and [Opt-quiet-tizen](https://github.com/minicmExtreme9/Opt-quiet-tizen) (MIT), the launcher this plugs into.
-- [Lumen](https://github.com/itsjustdeepred/lumen) (MIT), for the audio output switching.
+A big thank you to the projects this stands on. None of this would exist without them:
+
+- [Glasshouse](https://github.com/rorygallagher2024/glasshouse) by Rory Gallagher (MIT), the UI this is all about, and the idea for the phone web page and the TV as a Home Assistant device.
+- [Quiet Tizen](https://github.com/jss8649/quiet-tizen) and [Opt-quiet-tizen](https://github.com/minicmExtreme9/Opt-quiet-tizen) (MIT), the launcher and root work this plugs into.
+- [Lumen](https://github.com/itsjustdeepred/lumen) (MIT), for the audio output switching and the screensaver idea.
 
 See [NOTICE.md](NOTICE.md) for details. App logos belong to their owners.
 
