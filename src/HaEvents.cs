@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 public static class HaEvents
 {
     static bool started;
+    public static bool Live;
 
     public static void Start()
     {
@@ -41,6 +42,7 @@ public static class HaEvents
                     if (auth == null || !auth.Contains("\"auth_ok\"")) throw new Exception("auth failed");
                     await Send(ws, "{\"id\":1,\"type\":\"subscribe_events\",\"event_type\":\"quiet_home_notify\"}").ConfigureAwait(false);
                     DebugLog.Info("HAEvents", "subscribed to quiet_home_notify");
+                    Live = true;
                     backoff = 5;
                     // .NET aborts a socket whose receive is cancelled, so receive without timeout and
                     // ping from the side: a dead link makes the send fail, which ends the receive.
@@ -70,7 +72,7 @@ public static class HaEvents
                     }
                 }
             }
-            catch (Exception ex) { DebugLog.Info("HAEvents", "connection lost: " + ex.Message); }
+            catch (Exception ex) { Live = false; DebugLog.Info("HAEvents", "connection lost: " + ex.Message); }
             await Task.Delay(backoff * 1000).ConfigureAwait(false);
             backoff = Math.Min(backoff * 2, 120);
         }

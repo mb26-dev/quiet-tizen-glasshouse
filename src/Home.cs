@@ -89,7 +89,9 @@ public sealed class QuietHome : NUIApplication
   }catch(Exception ex){DebugLog.Warn("Web","pump failed",ex);}
  }
  static int WebInt(Dictionary<string,object> o,string k,int d){try{return o.TryGetValue(k,out var v)&&v!=null?(int)Math.Round(Convert.ToDouble(v,CultureInfo.InvariantCulture)):d;}catch{return d;}}
- void WebFront(){ if(appPaused){try{aul_resume_pid(System.Diagnostics.Process.GetCurrentProcess().Id);}catch{}} lastActivityAt=Environment.TickCount64; if(dimmed)Undim(); }
+ // end of a background start: show the dashboard again
+ void Reveal(){ if(!startHidden)return; startHidden=false; DebugLog.Info("Lifecycle","reveal dashboard"); try{Window.Instance.GetDefaultLayer().Visibility=true;}catch{} if(HomeAssistant.WebHome)Window.Instance.BackgroundColor=Color.Black;else Window.Instance.BackgroundColor=bg; }
+ void WebFront(){ Reveal(); if(appPaused){try{aul_resume_pid(System.Diagnostics.Process.GetCurrentProcess().Id);}catch{}} lastActivityAt=Environment.TickCount64; if(dimmed)Undim(); }
  void WebAct(Dictionary<string,object> o)
  {
   string a=Convert.ToString(o["a"]);
@@ -116,6 +118,8 @@ public sealed class QuietHome : NUIApplication
    case "panel": if(TvNotify.PanelOpen)tvNotify?.HidePanel(); else TvNotify.Pending="{\"type\":\"panel\"}"; break;
    case "doorbell_test": TvNotify.Pending="{\"type\":\"doorbell\",\"title\":\"Doorbell\",\"message\":\"Test from the phone page\",\"duration\":20}"; break;
    case "question_test": TvNotify.Pending="{\"type\":\"question\",\"id\":\"test\",\"title\":\"Quiet Home\",\"message\":\"Test question - answer with the remote or on the phone\",\"actions\":[{\"id\":\"yes\",\"title\":\"Yes\"},{\"id\":\"no\",\"title\":\"No\"}],\"timeout\":60}"; break;
+   case "wall": WebAdmin.WallSet(o.TryGetValue("v",out var wv)?Convert.ToString(wv):"auto",o.TryGetValue("f",out var wf)?Convert.ToString(wf):""); break;
+   case "saverset": WebAdmin.SetSaverMin(WebInt(o,"m",5)); break;
    case "photo_delete": WebAdmin.PhotoDelete(o.TryGetValue("f",out var pf)?Convert.ToString(pf):""); break;
    case "poweroff": WebAdmin.Key("XF86PowerOff"); break;
    case "restart": {
@@ -262,7 +266,7 @@ public sealed class QuietHome : NUIApplication
  Color descMuted => darkMode ? new Color(0.62f,0.68f,0.80f,1) : new Color(0.42f,0.46f,0.54f,1);
 
 
- int bgStartSource; bool startHidden;
+ int bgStartSource; bool startHidden; int bgSource; long bgUntil;
  protected override void OnCreate()
  {
   base.OnCreate();
@@ -298,19 +302,20 @@ public sealed class QuietHome : NUIApplication
   // so the dashboard does not flash up. The deploy script leaves the source number in /tmp/qh-bg-start.
   try{
    const string bgFile="/tmp/qh-bg-start";
-   if(File.Exists(bgFile)&&(DateTime.UtcNow-File.GetLastWriteTimeUtc(bgFile)).TotalSeconds<120){
+   if(File.Exists(bgFile)&&(DateTime.UtcNow-File.GetLastWriteTimeUtc(bgFile)).TotalSeconds<90){
     int.TryParse(File.ReadAllText(bgFile).Trim(),out bgStartSource);
     DebugLog.Info("Lifecycle","background start, back to source "+bgStartSource);
    }
-   try{File.Delete(bgFile);}catch{}
+   // keep the file: the launcher may start a second instance shortly after, it must go back too
   }catch{}
-  if(bgStartSource>0){Window.Instance.BackgroundColor=Color.Transparent;try{Window.Instance.Hide();}catch{}startHidden=true;}
+  // a hidden window gets the app killed by the launcher after ~30 s; keep the window but draw nothing
+  if(bgStartSource>0){Window.Instance.BackgroundColor=Color.Transparent;try{Window.Instance.GetDefaultLayer().Visibility=false;}catch{}startHidden=true;}
   if(HomeAssistant.WebHome&&bgStartSource<=0){Window.Instance.BackgroundColor=Color.Black;ShowStartCover();}
   StartLanApi();
   Window.Instance.Title="Opt-quiet-tizen";Window.Instance.KeyEvent+=OnKey;
   PreloadArtwork();
   RefreshSource();selected=SourceIndex();BuildPage();
-  if(bgStartSource>0){int src=bgStartSource<=4?12+bgStartSource:bgStartSource;var t=new Tizen.NUI.Timer(150);t.Tick+=(o,e)=>{BringSourceForeground(src);return false;};t.Start();}
+  if(bgStartSource>0){int src=bgStartSource<=4?12+bgStartSource:bgStartSource;bgSource=src;bgUntil=Environment.TickCount64+25000;var t=new Tizen.NUI.Timer(150);t.Tick+=(o,e)=>{BringSourceForeground(src);return false;};t.Start();}
   clockTimer=new Tizen.NUI.Timer(10000);
   clockTimer.Tick+=(s,e)=>{if(clock!=null)clock.Text=GetFormattedDate();UpdateGlassClock();UpdateWallpaper();return true;};clockTimer.Start();
   HomeAssistant.Load();
@@ -375,7 +380,10 @@ public sealed class QuietHome : NUIApplication
  {
   base.OnResume();
   try{
-   if(startHidden){startHidden=false;try{Window.Instance.Show();}catch{}if(HomeAssistant.WebHome)Window.Instance.BackgroundColor=Color.Black;else Window.Instance.BackgroundColor=bg;}
+   // During the first seconds after a background start the TV launches us several times; each launch resumes
+   // this instance. Stay hidden and send the input back to the front instead of showing the dashboard.
+   if(startHidden&&Environment.TickCount64<bgUntil){DebugLog.Info("Lifecycle","resume during background start -> back to source "+bgSource);var t2=new Tizen.NUI.Timer(100);t2.Tick+=(o,e)=>{BringSourceForeground(bgSource);return false;};t2.Start();return;}
+   Reveal();
    Window.Instance.Raise();
    clockTimer?.Start();
    RefreshSource();
@@ -502,7 +510,11 @@ public sealed class QuietHome : NUIApplication
     void BringSourceForeground(int source){
         try{
             lastSource = source;
-            NativeCapabilities.SwitchHdmiSource(source);
+            // already on that input (restart while the Fire TV is in front): only bring the picture back,
+            // switching again makes the HDMI device lose its signal for a moment
+            int cur;
+            if(NativeCapabilities.GetVconfInt("memory/system/source_type", out cur) && cur == source) { DebugLog.Info("CEC", "already on source " + source + ", no switch"); try{ Window.Instance.Lower(); }catch{} }
+            else NativeCapabilities.SwitchHdmiSource(source);
             try{
                 var p = new System.Diagnostics.Process();
                 p.StartInfo.FileName = "app_launcher";
@@ -1109,6 +1121,8 @@ public sealed class QuietHome : NUIApplication
  void OnKey(object sender,Window.KeyEventArgs e)
  {
   if(e.Key==null)return;
+  // a key while hidden after a background start: the user wants Quiet Home
+  if(startHidden&&Environment.TickCount64>=bgUntil){Reveal();try{Window.Instance.Raise();}catch{}}
   if(popupModal)return;
   string k=e.Key.KeyPressedName;
   var state=e.Key.State;
@@ -2108,7 +2122,7 @@ public sealed class QuietHome : NUIApplication
       if(GlasshouseHa.OpenCamerasRequested){GlasshouseHa.OpenCamerasRequested=false;if(web!=null){lastActivityAt=Environment.TickCount64;web.Eval("window.qhCams&&qhCams.open()");}}
       if(HomeAssistant.Dirty){HomeAssistant.Dirty=false;UpdateHaSection();}
       if(audioPicker!=null&&audioPicker.Poll()){RefreshSettings();UpdateFocus(false);}
-      if(!dimmed&&dimMinutes>0&&audioPicker==null&&modalOverlay==null&&debugOverlay==null&&Environment.TickCount64-lastActivityAt>dimMinutes*60000L)Dim();
+      if(!dimmed&&WebAdmin.SaverMinCur()>0&&audioPicker==null&&modalOverlay==null&&debugOverlay==null&&Environment.TickCount64-lastActivityAt>WebAdmin.SaverMinCur()*60000L)Dim();
      }catch(Exception ex){DebugLog.Warn("UI","tick failed",ex);}
      return true;
     };

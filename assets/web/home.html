@@ -5892,6 +5892,7 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
     wallVideoSources = w && w.videoUrls || [];
     wallVideoItems = w && w.videoItems || wallVideoSources.map(function (source) { return { url: source, title: '', pointsOfInterest: [] }; });
     wallVideoShuffle = !!(w && w.videoShuffle);
+    window.qhDim = !!(w && w.qhDim); qhApplyDim();
     wallVideoStyle = w && w.videoStyle || {};
     applyWallVideoCaptionStyle();
     var videoRevision = w && w.videoRevision || '';
@@ -5900,6 +5901,19 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
     wallVideoRevision = videoRevision;
     scheduleWallVideoIdle();
   }
+
+  // Evening dimming from the phone page: a dark veil over everything from 19:00 to 06:00.
+  function qhApplyDim() {
+    var el = document.getElementById('qh-dim');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'qh-dim';
+      el.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;background:#000;opacity:0;pointer-events:none;z-index:2147483000;transition:opacity 3s';
+      document.body.appendChild(el);
+    }
+    var h = new Date().getHours();
+    el.style.opacity = window.qhDim && (h >= 19 || h < 6) ? '0.38' : '0';
+  }
+  setInterval(qhApplyDim, 60000);
 
   function applyWallVideoCaptionStyle() {
     var el = $('wall-caption'), style = wallVideoStyle || {};

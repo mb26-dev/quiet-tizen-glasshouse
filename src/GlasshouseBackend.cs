@@ -61,7 +61,7 @@ public sealed class GlasshouseBackend
                 case "/api/home/icon": return Icon(q.TryGetValue("id", out var id) ? id : "");
                 case "/api/home/photos": return Ok(new Dictionary<string, object> { ["ok"] = true, ["photos"] = WebAdmin.Photos() });
                 case "/api/home/photo": { var ph = WebAdmin.Photo(q.TryGetValue("f", out var pf) ? pf : ""); return ph; }
-                case "/api/home/wallpaper": return Wallpaper(q.TryGetValue("slot", out var slot) ? slot : "night");
+                case "/api/home/wallpaper": return Wallpaper(q.TryGetValue("slot", out var slot) ? slot : "night", q.TryGetValue("id", out var wid) ? wid : "");
                 case "/api/qh/notify": TvNotify.Pending = string.IsNullOrWhiteSpace(body) ? "{}" : body; return Ok(new Dictionary<string, object> { ["ok"] = true });
                 case "/api/qh/raise": Raise?.Invoke(); return Ok(new Dictionary<string, object> { ["ok"] = true });
                 case "/api/qh/dash": return (200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(QhExtras.DashJson()));
@@ -203,15 +203,35 @@ public sealed class GlasshouseBackend
         foreach (var s in new[] { "morning", "afternoon", "evening", "night" }) slots[s] = WallFile(s) != null;
         long rev = 0;
         foreach (var s in new[] { "morning", "afternoon", "evening", "night" }) { var f = WallFile(s); if (f != null) rev += File.GetLastWriteTimeUtc(f).Ticks / 10000000 % 100000; }
+        string choice = "own", revision = "own." + rev;
+        object pictures = new object[0];
+        // the dashboard background chosen on the phone page (WebAdmin.WallSet)
+        WebAdmin.WallLoad();
+        string mode = WebAdmin.WallMode;
+        var photos = WebAdmin.Photos();
+        if (mode == "black")
+        {
+            foreach (var s in new[] { "morning", "afternoon", "evening", "night" }) slots[s] = false;
+            revision = "black";
+        }
+        else if (mode == "photo" && WebAdmin.WallPhotoFile() != null)
+        {
+            foreach (var s in new[] { "morning", "afternoon", "evening", "night" }) slots[s] = true;
+            revision = "ph." + WebAdmin.WallPhoto;
+        }
+        else if (mode == "shuffle" && photos.Count > 0)
+        {
+            choice = "shuffle"; pictures = photos; revision = "sh." + photos.Count;
+        }
         return new Dictionary<string, object>
         {
-            ["available"] = true, ["choice"] = "own", ["choices"] = new[] { "black", "own" }, ["fetching"] = null, ["uploading"] = false,
-            ["slots"] = slots, ["pictures"] = new object[0], ["maxPictures"] = 0, ["videoUrls"] = new object[0], ["videoItems"] = new object[0],
+            ["available"] = true, ["choice"] = choice, ["choices"] = new[] { "black", "own", "shuffle" }, ["fetching"] = null, ["uploading"] = false,
+            ["slots"] = slots, ["pictures"] = pictures, ["maxPictures"] = 200, ["videoUrls"] = new object[0], ["videoItems"] = new object[0],
             ["videoInputs"] = new object[0], ["videoShuffle"] = false,
             ["videoStyle"] = new Dictionary<string, object> { ["showClock"] = true, ["showDate"] = true, ["showWeather"] = true, ["showCaptions"] = false,
                 ["infoPosition"] = "top-right", ["captionPosition"] = "top-left", ["clockFont"] = "Outfit", ["textFont"] = "Manrope", ["captionFont"] = "Manrope",
                 ["textColor"] = "#ece7df", ["infoSize"] = 100, ["captionSize"] = 32 },
-            ["maxVideoSources"] = 0, ["videoRevision"] = "[[],false]", ["revision"] = "own." + rev
+            ["maxVideoSources"] = 0, ["videoRevision"] = "[[],false]", ["revision"] = revision, ["qhDim"] = WebAdmin.WallDim
         };
     }
 
@@ -387,8 +407,19 @@ public sealed class GlasshouseBackend
         return null;
     }
 
-    (int, string, byte[]) Wallpaper(string slot)
+    (int, string, byte[]) Wallpaper(string slot, string id)
     {
+        if (slot == "shuffle") return WebAdmin.Photo(id);
+        WebAdmin.WallLoad();
+        if (WebAdmin.WallMode == "black") return (404, "text/plain", new byte[0]);
+        if (WebAdmin.WallMode == "shuffle")
+        {
+            // same rotation for every caller: a new photo every 10 minutes
+            var ph = WebAdmin.Photos();
+            if (ph.Count > 0) return WebAdmin.Photo(ph[(int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 600 % ph.Count)]);
+        }
+        var own = WebAdmin.WallMode == "photo" ? WebAdmin.WallPhotoFile() : null;
+        if (own != null) return (200, "image/jpeg", File.ReadAllBytes(own));
         var f = WallFile(slot);
         return f == null ? (404, "text/plain", new byte[0]) : (200, MimeOf(f), File.ReadAllBytes(f));
     }

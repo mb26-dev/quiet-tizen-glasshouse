@@ -227,6 +227,65 @@ public static class WebAdmin
         try { System.IO.File.Delete(System.IO.Path.Combine(PhotoDir, n)); } catch { }
         return "{\"ok\":true}";
     }
+    // ---- dashboard background: auto (time of day), photo (one own photo), shuffle (own photos), black
+    const string WallCfg = "/opt/usr/home/owner/data/qh-wall.json";
+    public static string WallMode = "auto", WallPhoto = "";
+    public static bool WallDim;
+    public static int SaverMin = 5;
+    static bool wallLoaded;
+    public static void WallLoad()
+    {
+        if (wallLoaded) return; wallLoaded = true;
+        try
+        {
+            if (!System.IO.File.Exists(WallCfg)) return;
+            using (var d = JsonDocument.Parse(System.IO.File.ReadAllText(WallCfg)))
+            {
+                if (d.RootElement.TryGetProperty("mode", out var m)) WallMode = m.GetString() ?? "auto";
+                if (d.RootElement.TryGetProperty("photo", out var f)) WallPhoto = f.GetString() ?? "";
+                if (d.RootElement.TryGetProperty("dim", out var dm)) WallDim = dm.ValueKind == JsonValueKind.True;
+                if (d.RootElement.TryGetProperty("saver", out var sv) && sv.ValueKind == JsonValueKind.Number) SaverMin = sv.GetInt32();
+            }
+        }
+        catch (Exception ex) { DebugLog.Warn("Web", "wallpaper setting unreadable", ex); }
+    }
+    // the photo to show in "photo" mode, or null when it is gone
+    public static string WallPhotoFile()
+    {
+        WallLoad();
+        var n = SafeName(WallPhoto); if (n == null) return null;
+        var f = System.IO.Path.Combine(PhotoDir, n); return System.IO.File.Exists(f) ? f : null;
+    }
+    public static string WallSet(string mode, string photo)
+    {
+        WallLoad();
+        if (mode == "dim_on" || mode == "dim_off") { WallDim = mode == "dim_on"; WallSave(); return "{\"ok\":true}"; }
+        if (mode != "auto" && mode != "photo" && mode != "shuffle" && mode != "black") return "{\"ok\":false,\"error\":\"bad mode\"}";
+        if (mode == "photo")
+        {
+            var n = SafeName(photo); if (n == null && SafeName(WallPhoto) == null) n = Photos().FirstOrDefault();
+            if (n != null) WallPhoto = n;
+            if (WallPhotoFile() == null) return "{\"ok\":false,\"error\":\"no photo\"}";
+        }
+        if (mode == "shuffle" && Photos().Count == 0) return "{\"ok\":false,\"error\":\"no photos\"}";
+        WallMode = mode;
+        WallSave();
+        return "{\"ok\":true}";
+    }
+    // screensaver delay in minutes, 0 = off
+    public static void SetSaverMin(int m)
+    {
+        WallLoad();
+        if (m != 0 && m != 2 && m != 5 && m != 10 && m != 15 && m != 30) return;
+        SaverMin = m; WallSave();
+    }
+    static void WallSave()
+    {
+        try { System.IO.File.WriteAllText(WallCfg, JsonSerializer.Serialize(new Dictionary<string, object> { ["mode"] = WallMode, ["photo"] = WallPhoto, ["dim"] = WallDim, ["saver"] = SaverMin })); }
+        catch (Exception ex) { DebugLog.Warn("Web", "wallpaper setting not saved", ex); }
+        DebugLog.Info("Web", "wallpaper " + WallMode + (WallMode == "photo" ? " " + WallPhoto : "") + (WallDim ? " dim" : ""));
+    }
+
     public static (int, string, byte[]) Photo(string name)
     {
         var n = SafeName(name); string f = n == null ? null : System.IO.Path.Combine(PhotoDir, n);
@@ -298,6 +357,45 @@ public static class WebAdmin
         return Math.Round(best, 1);
     }
     static List<object> runCache; static DateTime runAt;
+    // Running apps from the TV's app manager (amd): Smack hides other apps' /proc entries from us.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct AulAppInfo { public int pid; public IntPtr pkg_name; public IntPtr app_path; public IntPtr appid; public IntPtr pkgid; public int status; public int is_sub_app; public IntPtr instance_id; }
+    [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Cdecl)]
+    delegate int AulIter(IntPtr info, IntPtr data);
+    [System.Runtime.InteropServices.DllImport("libaul.so.0")]
+    static extern int aul_app_get_all_running_app_info(AulIter cb, IntPtr data);
+    static List<(int pid, string appid)> AulRunning()
+    {
+        var r = new List<(int, string)>();
+        try
+        {
+            AulIter cb = (ip, d) =>
+            {
+                try
+                {
+                    var ai = System.Runtime.InteropServices.Marshal.PtrToStructure<AulAppInfo>(ip);
+                    string id = ai.appid != IntPtr.Zero ? System.Runtime.InteropServices.Marshal.PtrToStringAnsi(ai.appid) : null;
+                    if (!string.IsNullOrEmpty(id)) r.Add((ai.pid, id));
+                }
+                catch { }
+                return 0;
+            };
+            int rc = aul_app_get_all_running_app_info(cb, IntPtr.Zero);
+            GC.KeepAlive(cb);
+            if (rc != 0) DebugLog.Info("Web", "aul running rc=" + rc);
+        }
+        catch (Exception ex) { DebugLog.Info("Web", "aul running: " + ex.Message); }
+        return r;
+    }
+    static long RssKb(int pid)
+    {
+        try { foreach (var line in System.IO.File.ReadAllLines("/proc/" + pid + "/status")) if (line.StartsWith("VmRSS:")) return long.Parse(line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)[1]); }
+        catch { }
+        return -1;
+    }
+
+    // What really runs on the TV: every process we can see, grouped by app package (Smack label) or
+    // by program name, sorted by memory. Apps get their names from the app list.
     static List<object> Running()
     {
         if (runCache != null && (DateTime.UtcNow - runAt).TotalSeconds < 20) return runCache;
@@ -305,23 +403,56 @@ public static class WebAdmin
         try
         {
             var names = new Dictionary<string, string>();
-            using (var doc = JsonDocument.Parse(Apps()))
-                foreach (var a in doc.RootElement.GetProperty("apps").EnumerateArray()) names[a.GetProperty("id").GetString()] = a.GetProperty("name").GetString();
-            var seen = new HashSet<string>();
+            try
+            {
+                using (var doc = JsonDocument.Parse(Apps()))
+                    foreach (var a in doc.RootElement.GetProperty("apps").EnumerateArray()) names[a.GetProperty("id").GetString()] = a.GetProperty("name").GetString();
+            }
+            catch { }
+            names["com.samsung.tv.weather-viewer"] = "Quiet Home";
+            var groups = new Dictionary<string, (string name, string kind, long kb, int n)>();
             foreach (var d in System.IO.Directory.GetDirectories("/proc"))
             {
                 string pid = System.IO.Path.GetFileName(d); if (!pid.All(char.IsDigit)) continue;
-                string lbl = ""; try { lbl = System.IO.File.ReadAllText(d + "/attr/current").Trim('\0', ' ', '\n'); } catch { }
-                string cmd = ""; try { cmd = System.IO.File.ReadAllText(d + "/cmdline").Replace('\0', ' '); } catch { continue; }
-                string pkg = lbl.StartsWith("User::Pkg::") ? lbl.Substring(11) : "";
-                foreach (var kv in names)
-                    if (!seen.Contains(kv.Key) && ((pkg.Length > 0 && (kv.Key == pkg || kv.Key.StartsWith(pkg + "."))) || cmd.Contains("/apps/" + kv.Key + "/") || cmd.Contains("/apps/" + kv.Key.Split('.')[0] + "/")))
+                long rss = 0; string pname = "";
+                try
+                {
+                    foreach (var line in System.IO.File.ReadAllLines(d + "/status"))
                     {
-                        seen.Add(kv.Key);
-                        long rss = 0; try { foreach (var line in System.IO.File.ReadAllLines(d + "/status")) if (line.StartsWith("VmRSS:")) rss = long.Parse(line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)[1]) / 1024; } catch { }
-                        l.Add(new Dictionary<string, object> { ["id"] = kv.Key, ["name"] = kv.Value, ["mb"] = rss });
+                        if (line.StartsWith("Name:")) pname = line.Substring(5).Trim();
+                        else if (line.StartsWith("VmRSS:")) long.TryParse(line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)[1], out rss);
                     }
+                }
+                catch { continue; }
+                if (rss <= 0) continue; // kernel threads
+                string lbl = ""; try { lbl = System.IO.File.ReadAllText(d + "/attr/current").Trim('\0', ' ', '\n'); } catch { }
+                string key, name, kind;
+                if (lbl.StartsWith("User::Pkg::"))
+                {
+                    string pkg = lbl.Substring(11); key = "app:" + pkg; kind = "app";
+                    name = names.TryGetValue(pkg, out var nm) ? nm : names.Where(kv => kv.Key.StartsWith(pkg + ".")).Select(kv => kv.Value).FirstOrDefault() ?? pkg;
+                }
+                else
+                {
+                    string cmd = ""; try { cmd = System.IO.File.ReadAllText(d + "/cmdline").Split('\0')[0]; } catch { }
+                    string exe = cmd.Length > 0 ? System.IO.Path.GetFileName(cmd) : pname;
+                    if (string.IsNullOrEmpty(exe)) exe = pname;
+                    key = "proc:" + exe; name = exe; kind = "system";
+                }
+                groups[key] = groups.TryGetValue(key, out var g) ? (g.name, g.kind, g.kb + rss, g.n + 1) : (name, kind, rss, 1);
             }
+            foreach (var (apid, appid) in AulRunning())
+            {
+                string pkgName = names.TryGetValue(appid, out var an) ? an : appid;
+                string key = "app:" + appid;
+                bool known = groups.ContainsKey(key) || groups.Values.Any(x => x.kind == "app" && x.name == pkgName);
+                if (known) continue;
+                long kb = RssKb(apid);
+                groups[key] = (pkgName, "app", kb < 0 ? 0 : kb, 1);
+            }
+            foreach (var g in groups.Values.OrderByDescending(x => x.kind == "app").ThenByDescending(x => x.kb).Take(30))
+                l.Add(new Dictionary<string, object> { ["name"] = g.name, ["kind"] = g.kind, ["mb"] = g.kb > 0 ? (object)(long)Math.Round(g.kb / 1024.0) : null, ["n"] = g.n });
+            DebugLog.Info("Web", "running: " + groups.Count + " groups");
         }
         catch (Exception ex) { DebugLog.Info("Web", "running apps: " + ex.Message); }
         runCache = l; runAt = DateTime.UtcNow;
@@ -343,6 +474,52 @@ public static class WebAdmin
         return d;
     }
     static string Read(string f) { try { return System.IO.File.ReadAllText(f).Trim(); } catch { return ""; } }
+    // ---- live system facts (no fixed texts on the phone page)
+    [System.Runtime.InteropServices.DllImport("libcapi-system-info.so.0")]
+    static extern int system_info_get_platform_string(string key, out IntPtr value);
+    [System.Runtime.InteropServices.DllImport("libc.so.6")]
+    static extern void free(IntPtr p);
+    static readonly Dictionary<string, string> sysInfo = new Dictionary<string, string>();
+    static string SysInfo(string key)
+    {
+        lock (sysInfo)
+        {
+            if (sysInfo.TryGetValue(key, out var c)) return c;
+            string v = "";
+            try { if (system_info_get_platform_string(key, out var p) == 0 && p != IntPtr.Zero) { v = System.Runtime.InteropServices.Marshal.PtrToStringAnsi(p) ?? ""; free(p); } }
+            catch (Exception ex) { DebugLog.Warn("Web", "system info " + key, ex); }
+            sysInfo[key] = v; return v;
+        }
+    }
+    static string ssid = ""; static DateTime ssidAt = DateTime.MinValue;
+    static string Ssid()
+    {
+        if ((DateTime.UtcNow - ssidAt).TotalSeconds < 60) return ssid;
+        ssidAt = DateTime.UtcNow;
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("/usr/bin/vconftool", "get memory/wifi/connected_ap_name") { RedirectStandardOutput = true, UseShellExecute = false };
+            using (var pr = System.Diagnostics.Process.Start(psi))
+            {
+                string o = pr.StandardOutput.ReadToEnd(); pr.WaitForExit(3000);
+                var m = System.Text.RegularExpressions.Regex.Match(o, "value = (.*) \\(String\\)");
+                ssid = m.Success ? m.Groups[1].Value.Trim() : "";
+            }
+        }
+        catch { ssid = ""; }
+        return ssid;
+    }
+    // a firmware update the TV has already downloaded lands here (empty = nothing waiting)
+    static object UpdateWaiting()
+    {
+        try
+        {
+            const string d = "/opt/data/background-update";
+            if (!System.IO.Directory.Exists(d)) return null;
+            return System.IO.Directory.EnumerateFileSystemEntries(d).Any();
+        }
+        catch { return null; }
+    }
     static long Rss()
     {
         try { foreach (var l in System.IO.File.ReadAllLines("/proc/self/status")) if (l.StartsWith("VmRSS:")) { var p = l.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries); return long.Parse(p[1]) / 1024; } } catch { }
@@ -434,7 +611,7 @@ public static class WebAdmin
         string host = ""; try { host = new Uri(cfg?.Url ?? "").Host; } catch { }
         var cams = new List<object>(); if (cfg?.Cameras != null) foreach (var c in cfg.Cameras) cams.Add(new Dictionary<string, object> { ["label"] = c.Label ?? c.Tile });
         var vals = new List<object>(); if (cfg?.Values != null) foreach (var v in cfg.Values) vals.Add(v.Label ?? v.Entity);
-        bool tvmode = false; string cond = ""; object temp = null; var now = new List<object>();
+        bool tvmode = false; string cond = ""; object temp = null; var now = new List<object>(); var dcards = new List<object>();
         try
         {
             var dj = QhExtras.DashJson();
@@ -442,6 +619,8 @@ public static class WebAdmin
                 if (doc.RootElement.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object)
                 {
                     if (d.TryGetProperty("tvmode", out var t)) tvmode = t.ValueKind == JsonValueKind.True;
+                    foreach (var (k, lbl) in new[] { ("energy", "Energy"), ("orders", "Orders"), ("fuel", "Diesel") })
+                        if (d.TryGetProperty(k, out var cv) && cv.ValueKind == JsonValueKind.Object) dcards.Add(lbl);
                     if (d.TryGetProperty("cond", out var c) && c.ValueKind == JsonValueKind.String) cond = c.GetString();
                     if (d.TryGetProperty("temp", out var tp) && tp.ValueKind == JsonValueKind.Number) temp = Math.Round(tp.GetDouble());
                     if (d.TryGetProperty("now", out var n) && n.ValueKind == JsonValueKind.Array)
@@ -461,28 +640,34 @@ public static class WebAdmin
             ["inputs"] = inputs,
             ["tv"] = new Dictionary<string, object>
             {
-                ["model"] = "UA75BU8100KXXT", ["name"] = "Samsung 75\" BU8100", ["fw"] = Read("/etc/version") is var fv && fv.Length > 0 && fv.Length < 40 ? fv : "T-KSU2EBUABC", ["tizen"] = "6.5",
+                ["model"] = SysInfo("http://tizen.org/system/model_name"), ["fw"] = SysInfo("http://tizen.org/system/build.string") is var fv && fv.Length > 0 ? fv : Read("/etc/version"), ["tizen"] = SysInfo("http://tizen.org/feature/platform.version"),
                 ["ip"] = Ip(), ["uptime"] = (long)up, ["load"] = new[] { L(0), L(1), L(2) }, ["cores"] = Environment.ProcessorCount, ["mhz"] = mhz,
                 ["mem"] = new Dictionary<string, object> { ["total"] = mi.TryGetValue("MemTotal", out var mt) ? mt : 0, ["avail"] = mi.TryGetValue("MemAvailable", out var ma) ? ma : 0 },
                 ["swap"] = new Dictionary<string, object> { ["total"] = mi.TryGetValue("SwapTotal", out var st) ? st : 0, ["free"] = mi.TryGetValue("SwapFree", out var sf) ? sf : 0 },
                 ["disk"] = new Dictionary<string, object> { ["size"] = Math.Round(dsize, 1), ["used"] = Math.Round(dused, 1) },
-                ["wifi"] = new Dictionary<string, object> { ["dbm"] = dbm, ["quality"] = quality, ["ssid"] = "Wi-Fi" },
-                ["firmware_lock"] = true, ["root"] = true, ["temp"] = SocTemp(), ["running"] = Running()
+                ["wifi"] = new Dictionary<string, object> { ["dbm"] = dbm, ["quality"] = quality, ["ssid"] = Ssid() },
+                ["update_waiting"] = UpdateWaiting(), ["temp"] = SocTemp(), ["running"] = Running()
             },
             ["qh"] = new Dictionary<string, object> { ["version"] = build, ["pid"] = System.Diagnostics.Process.GetCurrentProcess().Id, ["paused"] = Paused, ["saver"] = Saver, ["uptime"] = (long)(DateTime.UtcNow - started).TotalSeconds, ["rss"] = Rss(), ["lan"] = LanApi.Port, ["local"] = WebHomeServer.Port },
-            ["audio"] = new Dictionary<string, object> { ["volume"] = Volume < 0 ? 0 : Volume, ["mute"] = false, ["output"] = "TV speaker" },
+            ["audio"] = new Dictionary<string, object> { ["volume"] = Volume < 0 ? 0 : Volume, ["output"] = OutputName() },
             ["picture"] = new Dictionary<string, object> { ["brightness"] = br, ["min"] = BrMin, ["max"] = BrMax },
-            ["ha"] = new Dictionary<string, object> { ["connected"] = string.IsNullOrEmpty(HomeAssistant.LastError), ["host"] = host, ["notify"] = LastNotify, ["tvmode"] = tvmode, ["dash_age"] = QhExtras.DashAge, ["events"] = true },
-            ["dash"] = new Dictionary<string, object> { ["now"] = now, ["cond"] = cond, ["temp"] = temp, ["slot"] = slot },
-            ["saver"] = new Dictionary<string, object> { ["after"] = 5, ["values"] = vals, ["extra"] = SaverLines() },
+            ["ha"] = new Dictionary<string, object> { ["connected"] = string.IsNullOrEmpty(HomeAssistant.LastError), ["host"] = host, ["notify"] = LastNotify, ["tvmode"] = tvmode, ["dash_age"] = QhExtras.DashAge, ["events"] = HaEvents.Live },
+            ["dash"] = new Dictionary<string, object> { ["now"] = now, ["cond"] = cond, ["temp"] = temp, ["slot"] = slot, ["cards"] = dcards, ["dock"] = new[] { "Fire TV", "Cameras", "TV Mode", "Apps" } },
+            ["saver"] = new Dictionary<string, object> { ["after"] = SaverMinNow(), ["values"] = vals, ["extra"] = SaverLines() },
             ["cams"] = cams,
             ["sleep"] = new Dictionary<string, object> { ["on"] = SleepAt.HasValue, ["left"] = SleepLeft },
             ["question"] = QuestionJsonObj(), ["last_answer"] = LastAnswer, ["panel"] = TvNotify.PanelOpen,
             ["photos"] = Photos(),
+            ["wall"] = WallState(),
             ["privacy"] = new Dictionary<string, object> { ["checks"] = privCache, ["age"] = privCache == null ? -1 : (long)(DateTime.UtcNow - privAt).TotalSeconds }
         };
         return JsonSerializer.Serialize(o);
     }
+
+    public static int SaverMinCur() { WallLoad(); return SaverMin; }
+    static int SaverMinNow() { WallLoad(); return SaverMin; }
+    static string OutputName() { try { return AudioOutput.NameOf(AudioOutput.Current()); } catch { return "–"; } }
+    static object WallState() { WallLoad(); return new Dictionary<string, object> { ["mode"] = WallMode, ["photo"] = WallPhoto, ["dim"] = WallDim }; }
 
     static object QuestionJsonObj()
     {

@@ -9,7 +9,7 @@
  * Remote: Left/Right move along the dock, OK acts, Back closes a panel.
  */
 (function () {
-  var root, tvBusyUntil = 0, tvWant = null, tvWantUntil = 0, data = null, hist = [], lastOk = 0, focusIdx = 0, panel = null, panelEl = null, apps = [], toastTimer = null;
+  var root, tvBusyUntil = 0, tvWant = null, tvWantUntil = 0, data = null, hist = [], lastOk = 0, focusIdx = 0, panel = null, panelEl = null, apps = [], toastTimer = null, camCount = null;
   var DOCK = ['firetv', 'cams', 'tvmode', 'apps'];
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function ic(n, s) { return window.qhIcon ? window.qhIcon(n, s || 26) : ''; }
@@ -108,7 +108,9 @@
     document.getElementById('qdClock').textContent = pad(n.getHours()) + ':' + pad(n.getMinutes());
     document.getElementById('qdDate').textContent = DAYS[n.getDay()] + ' ' + n.getDate() + ' ' + MONTHS[n.getMonth()];
     var slot = slotOf(n.getHours());
-    if (slot !== bgSlot) { bgSlot = slot; document.getElementById('qdBg').style.backgroundImage = 'url(/api/home/wallpaper?slot=' + slot + '&v=dash)'; }
+    // the server picks the picture (time of day, own photo, photo rotation or none); ask again every minute
+    var key = slot + '|' + Math.floor(n.getTime() / 60000);
+    if (key !== bgSlot) { bgSlot = key; document.getElementById('qdBg').style.backgroundImage = 'url(/api/home/wallpaper?slot=' + slot + '&v=dash&t=' + key.split('|')[1] + ')'; }
   }
 
   function weather(d) {
@@ -118,7 +120,7 @@
     if (typeof d.co2 === 'number' && d.co2 >= 0) a.push('<span' + (d.co2 > 1000 ? ' class="red"' : '') + '>CO2 ' + d.co2 + ' ppm</span>');
     if (typeof d.pm25 === 'number' && d.pm25 >= 0) a.push('<span' + (d.pm25 > 35 ? ' class="red"' : '') + '>PM2.5 ' + d.pm25 + '</span>');
     if (d.sunset) s.push('Sunset ' + esc(d.sunset));
-    s.push('Rain ' + esc(d.rain) + ' %');
+    if (d.rain != null && d.rain !== '') s.push('Rain ' + esc(d.rain) + ' %');
     if (d.tide) s.push('High tide ' + esc(String(d.tide).split(' ')[0]));
     if (d.extra) s.push(esc(d.extra));
     var stale = lastOk && Date.now() - lastOk > 120000, t = new Date(lastOk);
@@ -192,7 +194,7 @@
     var tv = !!d.tvmode, busy = Date.now() < tvBusyUntil;
     var B = {
       firetv: '<div class="b" data-act="firetv">' + SVG_TV + 'Fire TV<span class="s">watch</span></div>',
-      cams: '<div class="b" data-act="cams">' + SVG_CAM + 'Cameras<span class="s">' + esc(d.cams || 'live') + '</span></div>',
+      cams: '<div class="b" data-act="cams">' + SVG_CAM + 'Cameras<span class="s">' + (d.cams ? esc(d.cams) : camCount == null ? '' : camCount ? camCount + ' camera' + (camCount === 1 ? '' : 's') : 'none set up') + '</span></div>',
       tvmode: '<div class="b' + (tv ? ' lit' : '') + '" data-act="tvmode">' + ic('sun', 56) + 'TV Mode<span class="s">' + (busy ? 'switching…' : (tv ? 'on · OK to restore lights' : 'off · OK for TV light')) + '</span></div>',
       apps: '<div class="b" data-act="apps">' + SVG_APPS + 'Apps<span class="s">TV apps</span></div>'
     };
@@ -301,6 +303,7 @@
 
   // HA down or template error: keep the last data on screen and say so in the weather corner
   function load() {
+    if (camCount == null) req('GET', '/api/qh/cams', null, function (r) { camCount = ((r && r.cameras) || []).length; render(); });
     req('GET', '/api/qh/dash', null, function (r) {
       if (r && r.ok && r.data) { data = r.data; if (tvWant !== null && Date.now() < tvWantUntil && data.tvmode !== tvWant) data.tvmode = tvWant; if (r.hist && r.hist.length) hist = r.hist; lastOk = Date.now() - (typeof r.age === 'number' ? r.age * 1000 : 0); root.style.display = 'block'; }
       render();
