@@ -14,9 +14,30 @@
 {%- set now_ = namespace(l=[]) -%}
 {%- set od = namespace(l=[]) -%}{%- for e, n in doors.items() if is_state(e,'on') %}{% set od.l = od.l + [n] %}{% endfor -%}
 {%- if od.l %}{% set now_.l = now_.l + [{'icon':'unlock','text':(od.l | join(' & ')) ~ ' open','warn':true}] %}{% endif -%}
+{#- Washer: progress and minutes left while running, "Laundry done" when finished. -#}
 {%- set wstate = states('sensor.washing_machine_state') -%}
-{%- if wstate not in ['off','unknown','unavailable','standby','end'] %}{% set now_.l = now_.l + [{'icon':'wash','text':'Washer running','warn':false}] %}{% endif -%}
-{%- if is_state('binary_sensor.mailbox','on') %}{% set now_.l = now_.l + [{'icon':'box','text':'Mail in the box','warn':false}] %}{% endif -%}
+{%- if wstate not in ['off','unknown','unavailable','standby','end'] -%}
+  {%- set wpct = states('sensor.washing_machine_progress') | int(0) -%}
+  {%- set wmin = states('sensor.washing_machine_time_remaining') | int(0) -%}
+  {%- if wstate == 'finished' -%}{%- set wtxt = 'Laundry done' -%}
+  {%- elif wmin > 0 -%}{%- set wtxt = 'Washer ' ~ wpct ~ ' % · ' ~ wmin ~ ' min left' -%}
+  {%- elif wpct > 0 -%}{%- set wtxt = 'Washer ' ~ wpct ~ ' %' -%}
+  {%- else -%}{%- set wtxt = 'Washer running' -%}{%- endif -%}
+  {%- set now_.l = now_.l + [{'icon':'wash','text':wtxt,'warn':false}] -%}
+{%- endif -%}
+{#- Mailbox: stays until the mail is collected, with the time it arrived. -#}
+{%- if is_state('binary_sensor.mail_waiting','on') %}{% set now_.l = now_.l + [{'icon':'box','text':'Mail in the box · ' ~ states('input_datetime.mailbox_last_opened')[11:16],'warn':false}] %}{% endif -%}
+{#- Speaker: station or title and artist while it plays. -#}
+{%- set sp = 'media_player.living_room_speaker' -%}
+{%- if is_state(sp,'playing') -%}
+  {%- set mt = state_attr(sp,'media_title') or '' -%}{%- set ma = state_attr(sp,'media_artist') or '' -%}
+  {%- set now_.l = now_.l + [{'icon':'music','text':(mt ~ (' · ' ~ ma if ma and ma != mt else '')) if mt else 'Playing','warn':false}] -%}
+{%- endif -%}
+{#- Kettle: water temperature and target while heating. -#}
+{%- if is_state('sensor.kettle_status','heating') -%}
+  {%- set kt = states('sensor.kettle_water_temperature') | int(-1) -%}{%- set kg = states('number.kettle_target_temperature') | int(100) -%}
+  {%- set now_.l = now_.l + [{'icon':'kettle','text':'Kettle ' ~ ((kt ~ '° → ' ~ kg ~ '°') if kt >= 0 else 'heating'),'warn':false}] -%}
+{%- endif -%}
 
 {#- Energy card: power now, energy and bill of the current billing cycle. -#}
 {%- set kwh = states('sensor.cycle_energy') | float(0) -%}

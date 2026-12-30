@@ -14,6 +14,7 @@ window.QH_ICONS = {
   fridge: '<rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M6 10h12M9 6v2M9 13v3"/>',
   kettle: '<path d="M6 9h10l-1 11H7z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H15.5"/><path d="M8 9V6.5a3 3 0 0 1 6 0V9"/>',
   vacuum: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 3.5v3"/>',
+  music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   dot: '<circle cx="12" cy="12" r="3"/>'
 };
 window.qhIcon = function (name, size) {

@@ -11,7 +11,7 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 
 ## What it does
 
-- **TV dashboard.** A full screen Home Assistant home page: clock and weather, a "now" line that only shows what is going on (doors open, washer running, mail in the box), three cards for energy and bill, parcels and fuel price with a 30 day trend, and four buttons: Fire TV, Cameras, TV Mode and Apps. All data comes from one Jinja template that HA renders, so you decide what goes in. Without a `dash_template` the Glasshouse home below is shown as before.
+- **TV dashboard.** A full screen Home Assistant home page: clock and weather, a "now" line that only shows what is going on (doors open, washer progress and minutes left, mail waiting, what the speaker plays, kettle temperature while heating), three cards for energy and bill, parcels and fuel price with a 30 day trend, and four buttons: Fire TV, Cameras, TV Mode and Apps. All data comes from one Jinja template that HA renders, so you decide what goes in. Without a `dash_template` the Glasshouse home below is shown as before.
 - **TV Mode.** One button dims the living room down to the TV lights, a second press brings the lights back the way they were (an HA script, example included).
 - **Cameras.** A camera page with live MJPEG tiles and a full screen view, through HA's WebRTC Camera integration or go2rtc.
 - **Fast Home key.** When the TV wakes from standby or you press Home, the running launcher is brought back to the front instead of starting a second copy, so there is no flash of the old screen.
