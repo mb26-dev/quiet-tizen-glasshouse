@@ -19,7 +19,7 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 - **Home Assistant row.** Lights, fans and switches as tiles. OK toggles, hold OK opens the card, CH up/down dims or changes speed.
 - **Weather and sensor values from HA.** Weather entity plus up to four values (temperature, air quality, power, ...) at the top.
 - **Notifications from HA, over everything.** A small popup bottom right, also on top of HDMI (Fire TV, console). Fired with one HA event.
-- **Screensaver.** Clock, date, weather and the four values over a dimmed wallpaper that changes with the time of day.
+- **Screensaver.** Clock, date, weather and up to five values (temperature, PM2.5, CO2, power, ...) over a dimmed wallpaper that changes with the time of day.
 - **Fire TV remote wakes the TV input.** Press any key on the Fire TV remote while the home screen is open and the TV switches to HDMI 2 at once (needs a rooted Fire TV, see below).
 - **New app icons.** One glass tile style for all apps.
 
@@ -64,7 +64,7 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 | `url`, `token` | Home Assistant address and long-lived token |
 | `weather` | Weather entity, e.g. `weather.home` |
 | `weather_city` | Name shown next to the weather |
-| `values` | Up to four entities shown top right and in the screensaver (`entity`, `label`, `decimals`) |
+| `values` | Up to five entities for the screensaver, the first four also on the Glasshouse home (`entity`, `label`, `decimals`) |
 | `cards` | Entities in the Home Assistant row (lights, fans, switches) |
 | `web_home` | `true` uses the Glasshouse web UI, `false` the native one |
 | `lan_key` | Shared key for the LAN API on port 8140. Leave empty to turn the LAN API off |

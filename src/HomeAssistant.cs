@@ -100,7 +100,7 @@ public static class HomeAssistant
             config = JsonSerializer.Deserialize<HaConfig>(File.ReadAllText(ConfigPath));
             if (config.Values == null) config.Values = new List<HaValueConfig>();
             if (config.Cards == null) config.Cards = new List<HaCardConfig>();
-            if (config.Values.Count > 4) config.Values = config.Values.GetRange(0, 4);
+            if (config.Values.Count > 5) config.Values = config.Values.GetRange(0, 5);   // native home shows 4, screensaver 5
             if (config.Cards.Count > 5) config.Cards = config.Cards.GetRange(0, 5);
             if (config.PollSeconds < 10) config.PollSeconds = 10;
             client = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };

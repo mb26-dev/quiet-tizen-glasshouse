@@ -1,7 +1,7 @@
 /*
  * Quiet Home screen saver for the Glasshouse Home page (Samsung Tizen port).
  * Quiet Home calls qhSaver(true) after the idle time and qhSaver(false) on a key.
- * Shows a large clock, the date, the weather and up to four Home Assistant values
+ * Shows a large clock, the date, the weather and up to five Home Assistant values
  * on black, in Glasshouse's type (Outfit / Manrope). The block drifts a little every
  * minute against burn-in and is dimmer at night. The first key only ends the saver.
  */
@@ -15,6 +15,7 @@
     flash: '<path d="M13 3 5 14h6l-1 7 8-11h-6l1-7z"/>',
     home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.8V20h13V9.8"/>',
     battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2"/>',
+    cloud: '<path d="M7 18.5h10.5a4 4 0 0 0 .4-7.98A6 6 0 0 0 6.3 11a3.75 3.75 0 0 0 .7 7.5z"/>',
     dot: '<circle cx="12" cy="12" r="3"/>'
   };
   function svg(name) {
@@ -41,7 +42,7 @@
       '#qhSaver .date{font-size:42px;margin-top:18px;opacity:.85;color:#e8c04a}' +
       '#qhSaver .wx{font-size:30px;margin-top:10px;opacity:.55}' +
       '#qhSaver .vals{display:flex;justify-content:center;margin-top:64px}' +
-      '#qhSaver .val{padding:0 46px;border-left:1px solid rgba(255,255,255,.18)}' +
+      '#qhSaver .val{padding:0 40px;border-left:1px solid rgba(255,255,255,.18)}' +
       '#qhSaver .val:first-child{border-left:0}' +
       '#qhSaver .v{display:flex;align-items:center;justify-content:center;font-size:48px;font-family:Outfit,sans-serif;font-weight:400;color:#e8c04a}' +
       '#qhSaver .v svg{margin-right:12px;opacity:.75}' +
@@ -104,7 +105,7 @@
     });
     getJson('/api/home/info', function (r) {
       var lines = (r && r.ok && r.lines) || [], html = '';
-      for (var i = 0; i < lines.length && i < 4; i++) {
+      for (var i = 0; i < lines.length && i < 5; i++) {
         var l = lines[i];
         if (!l.v) continue;
         var unit = l.unit || '';

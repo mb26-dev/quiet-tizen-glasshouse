@@ -24,6 +24,11 @@
       "decimals": 0
     },
     {
+      "entity": "sensor.living_room_co2",
+      "label": "CO2",
+      "decimals": 0
+    },
+    {
       "entity": "sensor.house_power",
       "label": "Power",
       "decimals": 0

@@ -317,7 +317,7 @@ public sealed class GlasshouseBackend
                 unit = s.Unit ?? "";
             }
             string icon = s == null ? "" : s.DeviceClass == "temperature" ? "thermometer" : s.DeviceClass == "power" || s.DeviceClass == "energy" ? "flash"
-                : s.DeviceClass == "battery" ? "battery" : (s.DeviceClass ?? "").StartsWith("pm") ? "home" : "";
+                : s.DeviceClass == "battery" ? "battery" : (s.DeviceClass ?? "").StartsWith("pm") ? "home" : s.DeviceClass == "carbon_dioxide" ? "cloud" : "";
             string label = !string.IsNullOrEmpty(v.Label) ? v.Label : (s != null && !string.IsNullOrEmpty(s.Name) ? s.Name : v.Entity);
             lines.Add(new Dictionary<string, object> { ["icon"] = icon, ["label"] = label, ["before"] = null, ["v"] = val, ["unit"] = unit });
         }

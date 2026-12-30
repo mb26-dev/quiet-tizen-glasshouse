@@ -1653,7 +1653,7 @@ public sealed class QuietHome : NUIApplication
   haStatus=Label(HomeAssistant.City,SclX(214),SclY(54),SclX(290),SclY(32),SclF(20),muted);
   wPanel.Add(haStatus);
   int vx=SclX(620),vw=SclX(290),gap=SclX(20);
-  for(int i=0;i<cfg.Values.Count;i++){
+  for(int i=0;i<Math.Min(4,cfg.Values.Count);i++){
    var v=cfg.Values[i];
    var p=Panel(vx+i*(vw+gap),y,vw,h,glass,SclX(22));
    p.Add(Label(v.Label??v.Entity,SclX(22),SclY(14),vw-SclX(40),SclY(32),SclF(20),muted));
@@ -1762,7 +1762,7 @@ public sealed class QuietHome : NUIApplication
    haStatus=Text(HomeAssistant.City,SclX(1200),SclY(216),SclX(600),SclY(34),SclF(22),GlassSub);haStatus.HorizontalAlignment=HorizontalAlignment.End;
    // values as a line of chips under the date
    int vx=SclX(120);
-   for(int i=0;i<cfg.Values.Count;i++){
+   for(int i=0;i<Math.Min(4,cfg.Values.Count);i++){
     var v=cfg.Values[i];
     var chip=Panel(vx,SclY(282),SclX(250),SclY(62),new Color(0,0,0,0.28f),SclX(31));
     chip.Add(Label(v.Label??v.Entity,SclX(20),0,SclX(120),SclY(62),SclF(19),GlassSub));
