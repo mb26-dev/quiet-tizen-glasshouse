@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/logo.png" width="128" alt="Quiet Home logo"></p>
+
 # Quiet Tizen Glasshouse
 
 [![Support on Ko-fi](https://img.shields.io/badge/Support-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mb26dev)
