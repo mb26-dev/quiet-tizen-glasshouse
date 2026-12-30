@@ -532,6 +532,12 @@ public static class WebAdmin
             sysInfo[key] = v; return v;
         }
     }
+    // "UA75BU8100KXXT" -> Samsung 75" BU8100 (size and series from the model number)
+    static string TvName(string model)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(model ?? "", "^[A-Z]{2}(\\d{2,3})([A-Z]{1,3}\\d{3,4})");
+        return m.Success ? "Samsung " + m.Groups[1].Value + "\" " + m.Groups[2].Value : (string.IsNullOrEmpty(model) ? "Samsung TV" : "Samsung " + model);
+    }
     static string ssid = ""; static DateTime ssidAt = DateTime.MinValue;
     static string Ssid()
     {
@@ -681,7 +687,7 @@ public static class WebAdmin
             ["inputs"] = inputs,
             ["tv"] = new Dictionary<string, object>
             {
-                ["model"] = SysInfo("http://tizen.org/system/model_name"), ["fw"] = SysInfo("http://tizen.org/system/build.string") is var fv && fv.Length > 0 ? fv : Read("/etc/version"), ["tizen"] = SysInfo("http://tizen.org/feature/platform.version"),
+                ["model"] = SysInfo("http://tizen.org/system/model_name"), ["name"] = TvName(SysInfo("http://tizen.org/system/model_name")), ["fw"] = SysInfo("http://tizen.org/system/build.string") is var fv && fv.Length > 0 ? fv : Read("/etc/version"), ["tizen"] = SysInfo("http://tizen.org/feature/platform.version"),
                 ["ip"] = Ip(), ["uptime"] = (long)up, ["load"] = new[] { L(0), L(1), L(2) }, ["cores"] = Environment.ProcessorCount, ["mhz"] = mhz, ["core"] = CoreStats(),
                 ["mem"] = new Dictionary<string, object> { ["total"] = mi.TryGetValue("MemTotal", out var mt) ? mt : 0, ["avail"] = mi.TryGetValue("MemAvailable", out var ma) ? ma : 0 },
                 ["swap"] = new Dictionary<string, object> { ["total"] = mi.TryGetValue("SwapTotal", out var st) ? st : 0, ["free"] = mi.TryGetValue("SwapFree", out var sf) ? sf : 0 },
