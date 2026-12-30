@@ -457,7 +457,7 @@ public static class WebAdmin
         var o = new Dictionary<string, object>
         {
             ["ok"] = true,
-            ["source"] = Paused ? "hdmi" + LastSource : "home",
+            ["source"] = Paused ? "hdmi" + (LastSource > 12 ? LastSource - 12 : LastSource) : "home",
             ["inputs"] = inputs,
             ["tv"] = new Dictionary<string, object>
             {
@@ -576,6 +576,21 @@ public static class WebAdmin
             try { await HomeAssistant.CallServiceAsync("remote", "send_command", new Dictionary<string, object> { ["entity_id"] = remote, ["command"] = code }).ConfigureAwait(false); }
             catch (Exception ex) { DebugLog.Warn("Web", "key " + code + " failed", ex); }
         });
+        return null;
+    }
+
+    /// <summary>The same remote key n times (volume steps), in one call to HA.</summary>
+    public static string KeySteps(string k, int n)
+    {
+        string remote = HomeAssistant.Config?.TvRemote;
+        if (string.IsNullOrEmpty(remote) || k == null || !KeyMap.TryGetValue(k, out var code) || n <= 0) return "no remote";
+        n = Math.Min(n, 50);
+        Task.Run(async () =>
+        {
+            try { await HomeAssistant.CallServiceAsync("remote", "send_command", new Dictionary<string, object> { ["entity_id"] = remote, ["command"] = code, ["num_repeats"] = n, ["delay_secs"] = 0.15 }).ConfigureAwait(false); }
+            catch (Exception ex) { DebugLog.Warn("Web", "key steps failed", ex); }
+        });
+        DebugLog.Info("Web", "volume by keys: " + code + " x" + n);
         return null;
     }
 

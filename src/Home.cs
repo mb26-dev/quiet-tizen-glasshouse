@@ -95,9 +95,16 @@ public sealed class QuietHome : NUIApplication
   string a=Convert.ToString(o["a"]);
   DebugLog.Info("Web","action "+a);
   switch(a){
-   case "volume": try{NativeCapabilities.SetMasterVolume(Math.Max(0,Math.Min(100,WebInt(o,"v",10))));}catch(Exception ex){DebugLog.Warn("Web","volume failed",ex);} webCacheAt=0; break;
+   case "volume": {
+    int want=Math.Max(0,Math.Min(100,WebInt(o,"v",10))); bool ok=false; int cur=-1;
+    try{NativeCapabilities.GetMasterVolume(out cur); ok=NativeCapabilities.SetMasterVolume(want);}catch(Exception ex){DebugLog.Warn("Web","volume failed",ex);}
+    int now=-1; try{NativeCapabilities.GetMasterVolume(out now);}catch{}
+    DebugLog.Info("Web","volume "+cur+" -> "+want+" set="+ok+" now="+now);
+    // visible feedback on the TV: the native call shows no Samsung volume banner
+    TvNotify.Pending="{\"title\":\"Volume "+(now>=0?now:want)+"\",\"timeout\":3,\"color\":\"amber\"}";
+    webCacheAt=0; break; }
    case "brightness": try{NativeCapabilities.SetItemValue("brightness",WebInt(o,"v",30).ToString(CultureInfo.InvariantCulture));}catch(Exception ex){DebugLog.Warn("Web","brightness failed",ex);} webCacheAt=0; break;
-   case "source": { int n=WebInt(o,"n",2); if(n>=1&&n<=4){StopAutoReturn();BringSourceForeground(n);} break; }
+   case "source": { int n=WebInt(o,"n",2); if(n>=1&&n<=4){StopAutoReturn();BringSourceForeground(12+n);} break; }  // HDMI n = source_type 12+n
    case "home": WebFront(); break;
    case "saver": if(!appPaused&&web!=null){dimmed=false;Dim();} break;
    case "cams": WebFront(); GlasshouseHa.OpenCamerasRequested=true; break;
@@ -255,6 +262,7 @@ public sealed class QuietHome : NUIApplication
  Color descMuted => darkMode ? new Color(0.62f,0.68f,0.80f,1) : new Color(0.42f,0.46f,0.54f,1);
 
 
+ int bgStartSource; bool startHidden;
  protected override void OnCreate()
  {
   base.OnCreate();
@@ -286,11 +294,23 @@ public sealed class QuietHome : NUIApplication
   }
   Window.Instance.BackgroundColor=bg;
   HomeAssistant.Load();
-  if(HomeAssistant.WebHome){Window.Instance.BackgroundColor=Color.Black;ShowStartCover();}
+  // Restarted by an update while another input was in front: start hidden and go straight back there,
+  // so the dashboard does not flash up. The deploy script leaves the source number in /tmp/qh-bg-start.
+  try{
+   const string bgFile="/tmp/qh-bg-start";
+   if(File.Exists(bgFile)&&(DateTime.UtcNow-File.GetLastWriteTimeUtc(bgFile)).TotalSeconds<120){
+    int.TryParse(File.ReadAllText(bgFile).Trim(),out bgStartSource);
+    DebugLog.Info("Lifecycle","background start, back to source "+bgStartSource);
+   }
+   try{File.Delete(bgFile);}catch{}
+  }catch{}
+  if(bgStartSource>0){Window.Instance.BackgroundColor=Color.Transparent;try{Window.Instance.Hide();}catch{}startHidden=true;}
+  if(HomeAssistant.WebHome&&bgStartSource<=0){Window.Instance.BackgroundColor=Color.Black;ShowStartCover();}
   StartLanApi();
   Window.Instance.Title="Opt-quiet-tizen";Window.Instance.KeyEvent+=OnKey;
   PreloadArtwork();
   RefreshSource();selected=SourceIndex();BuildPage();
+  if(bgStartSource>0){int src=bgStartSource<=4?12+bgStartSource:bgStartSource;var t=new Tizen.NUI.Timer(150);t.Tick+=(o,e)=>{BringSourceForeground(src);return false;};t.Start();}
   clockTimer=new Tizen.NUI.Timer(10000);
   clockTimer.Tick+=(s,e)=>{if(clock!=null)clock.Text=GetFormattedDate();UpdateGlassClock();UpdateWallpaper();return true;};clockTimer.Start();
   HomeAssistant.Load();
@@ -355,6 +375,7 @@ public sealed class QuietHome : NUIApplication
  {
   base.OnResume();
   try{
+   if(startHidden){startHidden=false;try{Window.Instance.Show();}catch{}if(HomeAssistant.WebHome)Window.Instance.BackgroundColor=Color.Black;else Window.Instance.BackgroundColor=bg;}
    Window.Instance.Raise();
    clockTimer?.Start();
    RefreshSource();
