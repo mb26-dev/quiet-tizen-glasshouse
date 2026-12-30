@@ -203,8 +203,49 @@ public static class WebAdmin
         return "";
     }
 
+    static List<object> privCache; static DateTime privAt = DateTime.MinValue; static int privBusy;
+    static readonly string[][] PrivProbes = {
+        new[] { "ads", "Ad servers", "Ads in the Samsung menus and apps", "config.samsungads.com", "samsungadhub.com", "ads.samsung.com" },
+        new[] { "acr", "Viewing data (ACR)", "Content recognition and usage reports", "log-config.samsungacr.com" },
+        new[] { "adid", "Advertising ID", "Ad profile tied to the TV", "samsungtifa.com" } };
+
+    static bool Blocked(string host)
+    {
+        try
+        {
+            var t = System.Threading.Tasks.Task.Run(() => System.Net.Dns.GetHostAddresses(host));
+            if (!t.Wait(4000)) return false;
+            foreach (var a in t.Result) { var s = a.ToString(); if (s != "0.0.0.0" && s != "::") return false; }
+            return true;
+        }
+        catch { return true; }
+    }
+
+    static void ProbePrivacy()
+    {
+        if (Interlocked.Exchange(ref privBusy, 1) == 1) return;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                if (Blocked("www.samsung.com")) return; // no DNS at all: keep the last result
+                var l = new List<object>();
+                foreach (var g in PrivProbes)
+                {
+                    int n = 0, b = 0;
+                    for (int i = 3; i < g.Length; i++) { n++; if (Blocked(g[i])) b++; }
+                    l.Add(new Dictionary<string, object> { ["id"] = g[0], ["name"] = g[1], ["sub"] = g[2], ["blocked"] = b == n, ["partial"] = b > 0 && b < n });
+                }
+                privCache = l; privAt = DateTime.UtcNow;
+            }
+            catch { }
+            finally { privBusy = 0; }
+        });
+    }
+
     public static string State()
     {
+        if ((DateTime.UtcNow - privAt).TotalMinutes > 10) ProbePrivacy();
         var mi = MemInfo();
         var la = Read("/proc/loadavg").Split(' ');
         double L(int i) => la.Length > i && double.TryParse(la[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
@@ -258,7 +299,8 @@ public static class WebAdmin
             ["ha"] = new Dictionary<string, object> { ["connected"] = string.IsNullOrEmpty(HomeAssistant.LastError), ["host"] = host, ["notify"] = LastNotify, ["tvmode"] = tvmode, ["dash_age"] = QhExtras.DashAge, ["events"] = true },
             ["dash"] = new Dictionary<string, object> { ["now"] = now, ["cond"] = cond, ["temp"] = temp, ["slot"] = slot },
             ["saver"] = new Dictionary<string, object> { ["after"] = 5, ["values"] = vals, ["extra"] = SaverLines() },
-            ["cams"] = cams
+            ["cams"] = cams,
+            ["privacy"] = new Dictionary<string, object> { ["checks"] = privCache, ["age"] = privCache == null ? -1 : (long)(DateTime.UtcNow - privAt).TotalSeconds }
         };
         return JsonSerializer.Serialize(o);
     }
