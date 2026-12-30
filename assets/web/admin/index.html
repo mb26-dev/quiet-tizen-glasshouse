@@ -61,10 +61,14 @@ h2{font-size:11px;letter-spacing:1.8px;color:var(--sub);text-transform:uppercase
 .row .k small{display:block;letter-spacing:0;text-transform:none;color:var(--mute);font-size:12px;margin-top:2px}
 .row .v{text-align:right;font-size:20px;font-weight:300;white-space:nowrap}
 .row .v small{font-size:11px;color:var(--sub)}
+.wf-icon{width:88px!important;height:76px!important}
+@media (max-width:440px){.wf-icon{width:72px!important;height:62px!important}}
 .gauges{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin:6px 0 18px}
 .gauges.small{grid-template-columns:repeat(4,1fr)}
 .gauge{background:#141417;border:1px solid #232328;border-radius:16px;padding:12px 10px 10px;text-align:center}
 .gauge svg{width:100%!important;height:auto!important;max-width:150px;display:block;margin:0 auto}
+.gauge .gv{font-size:22px;font-weight:300;color:#ece7df;margin-top:-4px}
+.gauge.sm svg{max-width:110px}
 .gauge .gt{font-size:11.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--sub);margin-top:2px}
 .gauge .gs{font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{height:3px;background:#2a2a2f;border-radius:3px;overflow:hidden}
@@ -278,15 +282,232 @@ function tabsHtml(p) {
  return '<div class="tabs">' + t.map(x => '<button data-tab="' + esc(x) + '" class="' + (x === cur ? 'on' : '') + '">' + esc(x) + '</button>').join('') + '</div>';
 }
 
-// Home Assistant style gauge: half circle, green / yellow / red by severity (fractions of max)
-function gauge(title, val, max, txt, sub, sev) {
+// Home Assistant style gauge in the Quiet Home colours: gold normal, orange warning, red critical (fractions of max)
+function gauge(title, val, max, txt, sub, sev, small) {
  const L = 157.08, p = val == null ? 0 : Math.max(0, Math.min(1, val / max)), sv = sev || [0.7, 0.9];
- const col = val == null ? '#3a3a40' : p >= sv[1] ? '#db4437' : p >= sv[0] ? '#ffa600' : '#43a047';
- return '<div class="gauge"><svg viewBox="0 0 120 70"><path d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="#2a2a2f" stroke-width="10"/>' +
+ const col = val == null ? '#3a3a40' : p >= sv[1] ? '#db4437' : p >= sv[0] ? '#ffa600' : '#e8c04a';
+ return '<div class="gauge' + (small ? ' sm' : '') + '"><svg viewBox="0 0 120 ' + (small ? 64 : 70) + '"><path d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="#2a2a2f" stroke-width="10"/>' +
   '<path d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="' + col + '" stroke-width="10" stroke-dasharray="' + (p * L).toFixed(1) + ' ' + L + '" style="transition:stroke-dasharray .6s"/>' +
-  '<text x="60" y="58" text-anchor="middle" font-size="19" font-weight="300" fill="#ece7df">' + txt + '</text></svg>' +
+  (small ? '' : '<text x="60" y="58" text-anchor="middle" font-size="19" font-weight="300" fill="#ece7df">' + txt + '</text>') + '</svg>' +
+  (small ? '<div class="gv">' + txt + '</div>' : '') +
   '<div class="gt">' + title + '</div>' + (sub ? '<div class="gs">' + sub + '</div>' : '') + '</div>';
 }
+// Wi-Fi card for the Connections section
+function wifiCard(d) {
+  const dbm = Number(d.dbm ?? -100);
+  const quality = Math.max(0, Math.min(100, Math.round(Number(d.quality ?? 0))));
+  const ssid = String(d.ssid ?? '—');
+  const ip = String(d.ip ?? '—');
+  const ha = Boolean(d.ha);
+
+  let activeArcs = 1;
+  let color = '#e8c04a';
+  let label = 'Weak';
+
+  if (dbm >= -60) {
+    activeArcs = 4;
+    label = 'Excellent';
+  } else if (dbm >= -70) {
+    activeArcs = 3;
+    label = 'Good';
+  } else if (dbm >= -80) {
+    activeArcs = 2;
+    label = 'Fair';
+  } else if (dbm >= -88) {
+    activeArcs = 1;
+    color = '#ffa600';
+    label = 'Weak';
+  } else {
+    activeArcs = 1;
+    color = '#db4437';
+    label = 'Weak';
+  }
+
+  const esc = (s) => s.replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+
+  const arcProps = (index) => {
+    const isActive = index <= activeArcs;
+    const isTop = index === activeArcs;
+    return `stroke="${isActive ? color : '#2a2a2f'}" class="${isTop ? 'wf-arc wf-pulse' : 'wf-arc'}"`;
+  };
+
+  return `
+<style>
+  .wf-card {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 500px;
+    background: #141417;
+    border: 1px solid #232328;
+    border-radius: 16px;
+    padding: 24px;
+    color: #ece7df;
+    font-family: "Manrope", "Outfit", system-ui, -apple-system, sans-serif;
+  }
+  .wf-card *, .wf-card *::before, .wf-card *::after {
+    box-sizing: border-box;
+  }
+  .wf-top {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid #232328;
+  }
+  .wf-icon {
+    width: 88px;
+    height: 76px;
+    flex-shrink: 0;
+    overflow: visible;
+  }
+  .wf-arc {
+    fill: none;
+    stroke-width: 6.5;
+    stroke-linecap: round;
+    transition: stroke 0.3s ease;
+  }
+  .wf-pulse {
+    animation: wfGlow 3.2s ease-in-out infinite;
+  }
+  @keyframes wfGlow {
+    0%, 100% {
+      opacity: 1;
+      filter: drop-shadow(0 0 2px ${color}40);
+    }
+    50% {
+      opacity: 0.72;
+      filter: drop-shadow(0 0 10px ${color}99);
+    }
+  }
+  .wf-metrics {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
+  .wf-dbm {
+    font-size: 38px;
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: #ece7df;
+    font-variant-numeric: tabular-nums;
+  }
+  .wf-unit {
+    font-size: 24px;
+    font-weight: 400;
+    margin-left: 4px;
+    color: #ece7df;
+  }
+  .wf-quality-text {
+    margin-top: 6px;
+    font-size: 16px;
+    font-weight: 400;
+    color: #9a978f;
+    letter-spacing: 0.01em;
+  }
+  .wf-meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px 12px;
+    padding-top: 18px;
+  }
+  .wf-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .wf-label {
+    font-size: 12px;
+    font-weight: 400;
+    color: #9a978f;
+    white-space: nowrap;
+  }
+  .wf-value {
+    font-size: 14px;
+    font-weight: 500;
+    color: #ece7df;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+  .wf-ha {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .wf-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: ${ha ? '#43a047' : '#db4437'};
+    box-shadow: 0 0 8px ${ha ? 'rgba(67,160,71,0.45)' : 'rgba(219,68,55,0.45)'};
+  }
+  @media (max-width: 440px) {
+    .wf-card {
+      padding: 18px;
+    }
+    .wf-top {
+      gap: 18px;
+      padding-bottom: 18px;
+    }
+    .wf-icon {
+      width: 72px;
+      height: 62px;
+    }
+    .wf-dbm {
+      font-size: 32px;
+    }
+    .wf-unit {
+      font-size: 20px;
+    }
+    .wf-meta {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 16px;
+      padding-top: 16px;
+    }
+  }
+</style>
+<div class="wf-card">
+  <div class="wf-top">
+    <svg class="wf-icon" viewBox="0 0 100 84" aria-label="Wi-Fi signal strength">
+      <path ${arcProps(4)} d="M 10 34 A 56 56 0 0 1 90 34" />
+      <path ${arcProps(3)} d="M 21 45 A 41 41 0 0 1 79 45" />
+      <path ${arcProps(2)} d="M 32 56 A 26 26 0 0 1 68 56" />
+      <path ${arcProps(1)} d="M 41 66 A 13 13 0 0 1 59 66" />
+      <circle cx="50" cy="75" r="5" fill="${color}" />
+    </svg>
+    <div class="wf-metrics">
+      <div class="wf-dbm">${dbm}<span class="wf-unit">dBm</span></div>
+      <div class="wf-quality-text">${label}</div>
+    </div>
+  </div>
+  <div class="wf-meta">
+    <div class="wf-item">
+      <span class="wf-label">Network</span>
+      <span class="wf-value" title="${esc(ssid)}">${esc(ssid)}</span>
+    </div>
+    <div class="wf-item">
+      <span class="wf-label">IP</span>
+      <span class="wf-value">${esc(ip)}</span>
+    </div>
+    <div class="wf-item">
+      <span class="wf-label">Quality</span>
+      <span class="wf-value">${quality} %</span>
+    </div>
+    <div class="wf-item">
+      <span class="wf-label">Home Assistant</span>
+      <span class="wf-value wf-ha"><span class="wf-dot"></span>${ha ? 'Connected' : 'Offline'}</span>
+    </div>
+  </div>
+</div>`.trim();
+}
+
 function rowBar(k, sub, p, val, cls) { return '<div class="row"><div class="k">' + k + '<small>' + sub + '</small></div><div class="bar ' + (cls || '') + '"><i style="width:' + Math.min(100, p) + '%"></i></div><div class="v">' + val + '</div></div>'; }
 function spark(arr, max) { const a = arr.slice(-48); return '<div class="spark">' + a.map(x => '<i style="height:' + Math.max(4, Math.round(x / max * 100)) + '%"></i>').join('') + '</div>'; }
 
@@ -318,14 +539,14 @@ P.metrics = () => {
  const cores = (tv.core || []).filter(c => c.online && c.use != null), cpu = cores.length ? Math.round(cores.reduce((a, c) => a + c.use, 0) / cores.length) : null;
  const ghz = m => m >= 1000 ? (m / 1000).toFixed(2) + ' GHz' : m + ' MHz';
  const perf = '<h2>System</h2><div class="gauges">' +
-  gauge('Processor', cpu, 100, cpu == null ? '–' : cpu + '%', tv.cores + ' cores · load ' + tv.load[0].toFixed(1)) +
+  gauge('Processor', cpu, 100, cpu == null ? '–' : cpu + '%', tv.cores + ' cores' + (cores.length && cores[0].mhz ? ' · ' + ghz(cores[0].mhz) : ''), [0.85, 0.95]) +
   gauge('Memory', pct(memUsed, tv.mem.total), 100, pct(memUsed, tv.mem.total) + '%', mb(memUsed) + ' / ' + mb(tv.mem.total) + ' MB', [0.8, 0.92]) +
   gauge('Swap', pct(swUsed, tv.swap.total), 100, pct(swUsed, tv.swap.total) + '%', mb(swUsed) + ' / ' + mb(tv.swap.total) + ' MB zram', [0.6, 0.85]) +
   (tv.temp ? gauge('SoC temp', tv.temp, 110, tv.temp + '°', 'hottest sensor', [0.68, 0.8]) : '') +
-  '</div>' + ((tv.core || []).length ? '<h2>Cores</h2><div class="gauges small">' + tv.core.map(c => gauge('Core ' + c.n, c.online ? c.use : null, 100, c.online && c.use != null ? c.use + '%' : 'off', c.online ? (c.mhz ? ghz(c.mhz) : '') : 'offline')).join('') + '</div>' : '') +
+  '</div>' + ((tv.core || []).length ? '<h2>Cores</h2><div class="gauges small">' + tv.core.map(c => gauge('Core ' + c.n, c.online ? c.use : null, 100, c.online && c.use != null ? c.use + '%' : 'off', c.online ? (c.mhz ? ghz(c.mhz) : '') : 'offline', [0.85, 0.95], true)).join('') + '</div>' : '') +
   rowBar('Quiet Home', 'pid ' + S.qh.pid + ' · up ' + fmtUp(S.qh.uptime), pct(S.qh.rss, 400), S.qh.rss + '<small> MB</small>', 'g');
  const stor = '<h2>Storage</h2><div class="lbl">App space</div><div class="big">' + (tv.disk.size - tv.disk.used).toFixed(1) + '<small>GB free</small></div><div class="meta" style="margin:8px 0 16px">' + pct(tv.disk.used, tv.disk.size) + ' % of ' + tv.disk.size + ' GB used</div><div class="gauges" style="max-width:220px">' + gauge('Storage', pct(tv.disk.used, tv.disk.size), 100, pct(tv.disk.used, tv.disk.size) + '%', 'of ' + tv.disk.size + ' GB', [0.8, 0.92]) + '</div>';
- const conn = '<h2>Connections</h2><div class="lbl">Wi-Fi signal</div><div class="big">' + tv.wifi.dbm + '<small>dBm</small></div><div class="kv" style="margin-top:16px"><span>Network</span><span>' + esc(tv.wifi.ssid) + '</span><span>IP</span><span>' + esc(tv.ip) + '</span><span>Quality</span><span class="' + (tv.wifi.quality > 50 ? 'ok' : 'warn') + '">' + (tv.wifi.quality > 50 ? 'Good' : 'Weak') + '</span><span>Home Assistant</span><span class="' + (S.ha.connected ? 'ok' : 'warn') + '">' + (S.ha.connected ? '● Connected' : '● Offline') + '</span></div>';
+ const conn = '<h2>Connections</h2>' + wifiCard({ dbm: tv.wifi.dbm, quality: tv.wifi.quality, ssid: tv.wifi.ssid, ip: tv.ip, ha: S.ha.connected });
  const info = '<h2>System info</h2><div class="kv"><span>Model</span><span>' + esc(tv.model) + '</span><span>Firmware</span><span>' + esc(tv.fw) + '</span><span>Tizen</span><span>' + esc(tv.tizen) + '</span><span>Up since</span><span>' + fmtUp(tv.uptime) + '</span><span>Quiet Home</span><span>' + esc(S.qh.version) + '</span><span>Firmware update</span>' + updTxt(tv) + '</div>';
  if (t === 'Performance') return '<div class="grid"><div>' + perf + '<h2 style="margin-top:24px">Running on the TV</h2><p class="meta">Apps and system programs, largest first (memory in use).</p><div class="kv">' + ((tv.running || []).length ? tv.running.map(r => '<span>' + (r.kind === 'app' ? '<b class="gold">' + esc(r.name) + '</b>' : esc(r.name)) + (r.n > 1 ? ' <small class="meta">×' + r.n + '</small>' : '') + '</span><span>' + (r.mb != null ? r.mb + ' MB' : '<span class="meta">running</span>') + '</span>').join('') : '<span>Could not read the process list</span><span></span>') + '</div></div><div><h2>Load, last minutes</h2>' + spark(hist.load, 50) + '<h2 style="margin-top:24px">Memory used</h2>' + spark(hist.mem, 100) + '</div></div>';
  if (t === 'Storage') return '<div class="grid"><div>' + stor + '</div></div>';
