@@ -236,6 +236,24 @@ public static class WebAdmin
                     for (int i = 3; i < g.Length; i++) { n++; if (Blocked(g[i])) b++; }
                     l.Add(new Dictionary<string, object> { ["id"] = g[0], ["name"] = g[1], ["sub"] = g[2], ["blocked"] = b == n, ["partial"] = b > 0 && b < n });
                 }
+                try
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo("/usr/bin/vconftool", "get db/homedatacontrol/disclaimeragrees") { RedirectStandardOutput = true, UseShellExecute = false };
+                    using (var pr = System.Diagnostics.Process.Start(psi))
+                    {
+                        var o = pr.StandardOutput.ReadToEnd(); pr.WaitForExit(3000);
+                        int i0 = o.IndexOf('{'), i1 = o.LastIndexOf('}');
+                        if (i0 >= 0 && i1 > i0)
+                            using (var doc = JsonDocument.Parse(o.Substring(i0, i1 - i0 + 1)))
+                            {
+                                string G(string k) => doc.RootElement.TryGetProperty(k, out var v) ? v.GetString() : null;
+                                var vw = G("viewing"); var sp = G("syncplus");
+                                if (vw != null) l.Insert(0, new Dictionary<string, object> { ["id"] = "viewing", ["name"] = "Viewing information (TV setting)", ["sub"] = "Samsung consent for ACR", ["blocked"] = vw == "false", ["partial"] = false, ["kind"] = "consent" });
+                                if (sp != null) l.Insert(1, new Dictionary<string, object> { ["id"] = "ibads", ["name"] = "Interest-based ads (TV setting)", ["sub"] = "Samsung consent for ad profiling", ["blocked"] = sp == "false", ["partial"] = false, ["kind"] = "consent" });
+                            }
+                    }
+                }
+                catch { }
                 privCache = l; privAt = DateTime.UtcNow;
             }
             catch { }
