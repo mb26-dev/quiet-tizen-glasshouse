@@ -62,6 +62,7 @@ h2{font-size:11px;letter-spacing:1.8px;color:var(--sub);text-transform:uppercase
 .row .v{text-align:right;font-size:20px;font-weight:300;white-space:nowrap}
 .row .v small{font-size:11px;color:var(--sub)}
 .qg-gauge{width:100%!important;height:auto!important}
+.qg-page svg:not(.qg-gauge){max-width:100%}
 .qg-ico svg{width:100%!important;height:100%!important}
 .wf-icon{width:88px!important;height:76px!important}
 @media (max-width:440px){.wf-icon{width:72px!important;height:62px!important}}
@@ -294,16 +295,25 @@ function gauge(title, val, max, txt, sub, sev, small) {
   (small ? '<div class="gv">' + txt + '</div>' : '') +
   '<div class="gt">' + title + '</div>' + (sub ? '<div class="gs">' + sub + '</div>' : '') + '</div>';
 }
-// System tiles and CPU core row for the Metrics page
+// Metrics page: history cards, tiles and CPU core row
 function metricStyles() {
   return `<style>
+    .qg-page {
+      background: #0b0b0d;
+      color: #ece7df;
+      padding: 12px;
+      margin: 0;
+      width: 100%;
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
     .qg-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
       width: 100%;
       box-sizing: border-box;
-      font-family: "Manrope", "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     .qg-card {
       background: #141417;
@@ -316,6 +326,9 @@ function metricStyles() {
       flex-direction: column;
       justify-content: space-between;
       min-width: 0;
+    }
+    .qg-span-2 {
+      grid-column: 1 / -1;
     }
     .qg-head {
       display: flex;
@@ -420,6 +433,67 @@ function metricStyles() {
       max-width: 100%;
       font-variant-numeric: tabular-nums;
     }
+    .qg-hist-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 2px;
+    }
+    .qg-hist-val {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      color: #ece7df;
+      font-variant-numeric: tabular-nums;
+    }
+    .qg-hist-sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: #9a978f;
+      margin-bottom: 10px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+    .qg-hist-chart {
+      position: relative;
+      width: 100%;
+      height: 68px;
+    }
+    .qg-hist-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+    .qg-hist-grid {
+      stroke: #232328;
+      stroke-width: 1;
+      stroke-dasharray: 2 3;
+    }
+    .qg-hist-line {
+      fill: none;
+      stroke: #e8c04a;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .qg-hist-dot {
+      fill: #e8c04a;
+      stroke: #141417;
+      stroke-width: 1.5;
+    }
+    .qg-hist-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #9a978f;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
     .qg-cores-card {
       grid-column: 1 / -1;
       background: #141417;
@@ -428,7 +502,7 @@ function metricStyles() {
       padding: 13px 14px;
       color: #ece7df;
       box-sizing: border-box;
-      font-family: "Manrope", "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     .qg-cores-head {
       font-size: 13px;
@@ -485,13 +559,21 @@ function metricStyles() {
       transition: width 0.4s ease, background-color 0.3s ease;
     }
     @media (max-width: 390px) {
+      .qg-page {
+        padding: 10px;
+      }
+      .qg-grid {
+        gap: 10px;
+      }
       .qg-card {
         padding: 12px 11px 10px 11px;
       }
-      .qg-val {
+      .qg-val,
+      .qg-hist-val {
         font-size: 22px;
       }
-      .qg-sub {
+      .qg-sub,
+      .qg-hist-sub {
         font-size: 10px;
       }
       .qg-cores-row {
@@ -510,23 +592,29 @@ function metricStyles() {
   </style>`;
 }
 
-function metricTile(t) {
+function qgIcon(name) {
   var icons = {
     cpu: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
     memory: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 7v4M11 7v4M15 7v4M7 17v2M12 17v2M17 17v2"/></svg>',
     swap: '<svg viewBox="0 0 24 24"><path d="M4 9h14l-3.5-3.5M20 15H6l3.5 3.5"/></svg>',
     storage: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 14h16M8 17h.01M12 17h4"/></svg>',
-    temp: '<svg viewBox="0 0 24 24"><path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z"/><path d="M12 11v6"/></svg>'
+    temp: '<svg viewBox="0 0 24 24"><path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z"/><path d="M12 11v6"/></svg>',
+    app: '<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V19a1.5 1.5 0 0 0 1.5 1.5h10A1.5 1.5 0 0 0 18.5 19V9.5"/><path d="M9.5 20.5v-5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v5"/></svg>',
+    load: '<svg viewBox="0 0 24 24"><path d="M3 12h3.5l2.5-6 4 12 2.5-6H21"/></svg>'
   };
+  return icons[name] || icons.cpu;
+}
 
-  var isTemp = t.icon === 'temp';
-  var minVal = isTemp ? 30 : 0;
-  var maxVal = typeof t.max === 'number' && t.max > minVal ? t.max : (isTemp ? 110 : 100);
-  var raw = typeof t.value === 'number' && !isNaN(t.value) ? t.value : null;
+function metricTile(t) {
+  var cfg = t || {};
+  var isTemp = cfg.icon === 'temp';
+  var minVal = typeof cfg.min === 'number' ? cfg.min : (isTemp ? 30 : 0);
+  var maxVal = typeof cfg.max === 'number' && cfg.max > minVal ? cfg.max : (isTemp ? 110 : 100);
+  var raw = typeof cfg.value === 'number' && !isNaN(cfg.value) ? cfg.value : null;
   var frac = raw === null ? 0 : Math.max(0, Math.min(1, (raw - minVal) / (maxVal - minVal)));
 
-  var warn = typeof t.warn === 'number' ? t.warn : 0.72;
-  var crit = typeof t.crit === 'number' ? t.crit : 0.88;
+  var warn = typeof cfg.warn === 'number' ? cfg.warn : 0.72;
+  var crit = typeof cfg.crit === 'number' ? cfg.crit : 0.88;
   var color = '#e8c04a';
   if (raw === null) {
     color = '#3a3a42';
@@ -560,15 +648,14 @@ function metricTile(t) {
     ? '<text class="qg-scale-lbl" x="14" y="77" text-anchor="end">30</text><text class="qg-scale-lbl" x="146" y="77" text-anchor="start">110</text>'
     : '';
 
-  var iconSvg = icons[t.icon] || icons.cpu;
-  var displayText = t.text !== undefined && t.text !== null ? String(t.text) : (raw === null ? '--' : String(raw));
-  var subText = t.sub ? String(t.sub) : '';
+  var displayText = cfg.text !== undefined && cfg.text !== null ? String(cfg.text) : (raw === null ? '--' : String(raw));
+  var subText = cfg.sub ? String(cfg.sub) : '';
 
   return '' +
     '<div class="qg-card">' +
       '<div class="qg-head">' +
-        '<div class="qg-title">' + (t.title || '') + '</div>' +
-        '<div class="qg-ico">' + iconSvg + '</div>' +
+        '<div class="qg-title">' + (cfg.title || '') + '</div>' +
+        '<div class="qg-ico">' + qgIcon(cfg.icon) + '</div>' +
       '</div>' +
       '<div class="qg-gauge-wrap">' +
         '<svg class="qg-gauge" viewBox="0 0 160 88">' +
@@ -617,6 +704,222 @@ function coreRow(cores) {
     '<div class="qg-cores-card">' +
       '<div class="qg-cores-head">' + list.length + ' CPU cores</div>' +
       '<div class="qg-cores-row">' + items + '</div>' +
+    '</div>';
+}
+
+function historyCard(h) {
+  var cfg = h || {};
+  var rawList = Array.isArray(cfg.values) ? cfg.values : [];
+  var vals = [];
+  for (var i = 0; i < rawList.length; i++) {
+    var v = Number(rawList[i]);
+    if (!isNaN(v)) {
+      vals.push(v);
+    }
+  }
+
+  var w = 320;
+  var ch = 64;
+  var padTop = 6;
+  var padBot = 6;
+  var usableH = ch - padTop - padBot;
+
+  var gradId = 'qgGrad_' + String(cfg.icon || 'h') + '_' + String(cfg.title || 'c').replace(/[^a-zA-Z0-9]/g, '');
+  var unit = cfg.unit ? String(cfg.unit) : '';
+
+  var minV = 0;
+  var maxV = 100;
+  if (vals.length > 0) {
+    var dMin = Math.min.apply(null, vals);
+    var dMax = Math.max.apply(null, vals);
+    if (typeof cfg.max === 'number' && !isNaN(cfg.max) && cfg.max > 0) {
+      minV = 0;
+      maxV = cfg.max;
+    } else {
+      var span = Math.max(2, dMax - dMin);
+      minV = Math.max(0, Math.floor((dMin - span * 0.25) * 10) / 10);
+      maxV = Math.ceil((dMax + span * 0.25) * 10) / 10;
+      if (maxV <= minV) {
+        maxV = minV + 10;
+      }
+    }
+  }
+
+  var pts = [];
+  var linePath = '';
+  var areaPath = '';
+  var lastDot = '';
+
+  if (vals.length === 1) {
+    var ySingle = padTop + usableH * (1 - Math.max(0, Math.min(1, (vals[0] - minV) / (maxV - minV))));
+    linePath = 'M 0 ' + ySingle.toFixed(1) + ' L ' + w + ' ' + ySingle.toFixed(1);
+    areaPath = linePath + ' L ' + w + ' ' + ch + ' L 0 ' + ch + ' Z';
+    lastDot = '<circle class="qg-hist-dot" cx="' + w + '" cy="' + ySingle.toFixed(1) + '" r="3"/>';
+  } else if (vals.length > 1) {
+    for (var j = 0; j < vals.length; j++) {
+      var x = (j / (vals.length - 1)) * w;
+      var f = Math.max(0, Math.min(1, (vals[j] - minV) / (maxV - minV)));
+      var y = padTop + usableH * (1 - f);
+      pts.push({ x: x, y: y });
+    }
+    linePath = 'M ' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
+    for (var k = 1; k < pts.length; k++) {
+      var pPrev = pts[k - 1];
+      var pCurr = pts[k];
+      var cxMid = ((pPrev.x + pCurr.x) / 2).toFixed(1);
+      linePath += ' C ' + cxMid + ' ' + pPrev.y.toFixed(1) + ', ' + cxMid + ' ' + pCurr.y.toFixed(1) + ', ' + pCurr.x.toFixed(1) + ' ' + pCurr.y.toFixed(1);
+    }
+    var lastP = pts[pts.length - 1];
+    areaPath = linePath + ' L ' + lastP.x.toFixed(1) + ' ' + ch + ' L 0 ' + ch + ' Z';
+    lastDot = '<circle class="qg-hist-dot" cx="' + lastP.x.toFixed(1) + '" cy="' + lastP.y.toFixed(1) + '" r="3"/>';
+  }
+
+  var nowText = cfg.now !== undefined && cfg.now !== null ? String(cfg.now) : (vals.length ? String(vals[vals.length - 1]) + unit : '--');
+  var subText = cfg.sub ? String(cfg.sub) : '';
+  var minLbl = (typeof cfg.max === 'number' ? '0' : (Math.round(minV * 10) / 10)) + unit;
+  var maxLbl = (Math.round(maxV * 10) / 10) + unit;
+
+  var svgBody = vals.length > 0
+    ? '<svg class="qg-hist-svg" viewBox="0 0 ' + w + ' ' + ch + '" preserveAspectRatio="none">' +
+        '<defs>' +
+          '<linearGradient id="' + gradId + '" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#e8c04a" stop-opacity="0.28"/>' +
+            '<stop offset="100%" stop-color="#e8c04a" stop-opacity="0.01"/>' +
+          '</linearGradient>' +
+        '</defs>' +
+        '<line class="qg-hist-grid" x1="0" y1="' + padTop + '" x2="' + w + '" y2="' + padTop + '"/>' +
+        '<line class="qg-hist-grid" x1="0" y1="' + (ch / 2).toFixed(1) + '" x2="' + w + '" y2="' + (ch / 2).toFixed(1) + '"/>' +
+        '<line class="qg-hist-grid" x1="0" y1="' + (ch - padBot) + '" x2="' + w + '" y2="' + (ch - padBot) + '"/>' +
+        '<path d="' + areaPath + '" fill="url(#' + gradId + ')"/>' +
+        '<path class="qg-hist-line" d="' + linePath + '" vector-effect="non-scaling-stroke"/>' +
+        lastDot +
+      '</svg>'
+    : '<svg class="qg-hist-svg" viewBox="0 0 ' + w + ' ' + ch + '" preserveAspectRatio="none">' +
+        '<line class="qg-hist-grid" x1="0" y1="' + (ch / 2) + '" x2="' + w + '" y2="' + (ch / 2) + '"/>' +
+      '</svg>';
+
+  return '' +
+    '<div class="qg-card qg-span-2">' +
+      '<div class="qg-head">' +
+        '<div class="qg-title">' + (cfg.title || '') + '</div>' +
+        '<div class="qg-ico">' + qgIcon(cfg.icon) + '</div>' +
+      '</div>' +
+      '<div class="qg-hist-top">' +
+        '<div class="qg-hist-val">' + nowText + '</div>' +
+      '</div>' +
+      '<div class="qg-hist-sub">' + subText + '</div>' +
+      '<div class="qg-hist-chart">' + svgBody + '</div>' +
+      '<div class="qg-hist-meta">' +
+        '<span>min ' + minLbl + '</span>' +
+        '<span>max ' + maxLbl + '</span>' +
+      '</div>' +
+    '</div>';
+}
+
+function metricsPage(d) {
+  var data = d || {};
+  var loadArr = Array.isArray(data.load) ? data.load : [];
+  var l1 = loadArr.length > 0 && loadArr[0] !== null && loadArr[0] !== undefined ? Number(loadArr[0]).toFixed(1) : '--';
+  var l5 = loadArr.length > 1 && loadArr[1] !== null && loadArr[1] !== undefined ? Number(loadArr[1]).toFixed(1) : '--';
+  var l15 = loadArr.length > 2 && loadArr[2] !== null && loadArr[2] !== undefined ? Number(loadArr[2]).toFixed(1) : '--';
+
+  var cpuVal = typeof data.cpu === 'number' && !isNaN(data.cpu) ? data.cpu : null;
+  var memVal = typeof data.mem === 'number' && !isNaN(data.mem) ? data.mem : null;
+  var swapVal = typeof data.swap === 'number' && !isNaN(data.swap) ? data.swap : null;
+  var storageVal = typeof data.storage === 'number' && !isNaN(data.storage) ? data.storage : null;
+  var tempVal = typeof data.temp === 'number' && !isNaN(data.temp) ? data.temp : null;
+
+  var app = data.app || {};
+  var appMb = typeof app.mb === 'number' && !isNaN(app.mb) ? app.mb : null;
+  var appSub = app.sub ? String(app.sub) : '';
+
+  var loadCard = historyCard({
+    title: 'Load average',
+    icon: 'load',
+    values: data.loadHist,
+    now: l1,
+    sub: '1m ' + l1 + ' · 5m ' + l5 + ' · 15m ' + l15,
+    max: null,
+    unit: ''
+  });
+
+  var memHistCard = historyCard({
+    title: 'Memory history',
+    icon: 'memory',
+    values: data.memHist,
+    now: memVal === null ? '--' : Math.round(memVal) + '%',
+    sub: data.histSub || '',
+    max: 100,
+    unit: '%'
+  });
+
+  var cpuTile = metricTile({
+    title: 'Processor',
+    icon: 'cpu',
+    value: cpuVal,
+    text: cpuVal === null ? '--' : Math.round(cpuVal) + '%',
+    sub: data.cpuSub || ''
+  });
+
+  var memTile = metricTile({
+    title: 'Memory',
+    icon: 'memory',
+    value: memVal,
+    text: memVal === null ? '--' : Math.round(memVal) + '%',
+    sub: data.memSub || ''
+  });
+
+  var coresHtml = coreRow(data.cores);
+
+  var swapTile = metricTile({
+    title: 'Swap',
+    icon: 'swap',
+    value: swapVal,
+    text: swapVal === null ? '--' : Math.round(swapVal) + '%',
+    sub: data.swapSub || ''
+  });
+
+  var storageTile = metricTile({
+    title: 'Storage',
+    icon: 'storage',
+    value: storageVal,
+    text: storageVal === null ? '--' : Math.round(storageVal) + '%',
+    sub: data.storageSub || ''
+  });
+
+  var tempTile = metricTile({
+    title: 'SoC temp',
+    icon: 'temp',
+    value: tempVal,
+    min: 30,
+    max: 110,
+    text: tempVal === null ? '--' : Math.round(tempVal) + '°C',
+    sub: tempVal === null ? 'unavailable' : 'range 30–110°C'
+  });
+
+  var appTile = metricTile({
+    title: 'Quiet Home',
+    icon: 'app',
+    value: appMb,
+    min: 0,
+    max: 400,
+    text: appMb === null ? '--' : Math.round(appMb) + ' MB',
+    sub: appSub
+  });
+
+  return metricStyles() +
+    '<div class="qg-page">' +
+      '<div class="qg-grid">' +
+        loadCard +
+        memHistCard +
+        cpuTile +
+        memTile +
+        coresHtml +
+        swapTile +
+        storageTile +
+        tempTile +
+        appTile +
+      '</div>' +
     '</div>';
 }
 
@@ -866,14 +1169,12 @@ P.metrics = () => {
  const memUsed = tv.mem.total - tv.mem.avail, swUsed = tv.swap.total - tv.swap.free;
  const cores = (tv.core || []).filter(c => c.online && c.use != null), cpu = cores.length ? Math.round(cores.reduce((a, c) => a + c.use, 0) / cores.length) : null;
  const ghz = m => m >= 1000 ? (m / 1000).toFixed(2) + ' GHz' : m + ' MHz';
- const perf = '<h2>System</h2>' + metricStyles() + '<div class="qg-grid">' +
-  metricTile({ icon: 'cpu', title: 'Processor', value: cpu, max: 100, text: cpu == null ? '–' : cpu + '%', sub: tv.cores + ' cores' + (cores.length && cores[0].mhz ? ' · ' + ghz(cores[0].mhz) : ''), warn: 0.85, crit: 0.95 }) +
-  metricTile({ icon: 'memory', title: 'Memory', value: pct(memUsed, tv.mem.total), max: 100, text: pct(memUsed, tv.mem.total) + '%', sub: mb(memUsed) + ' / ' + mb(tv.mem.total) + ' MB', warn: 0.8, crit: 0.92 }) +
-  metricTile({ icon: 'swap', title: 'Swap', value: pct(swUsed, tv.swap.total), max: 100, text: pct(swUsed, tv.swap.total) + '%', sub: mb(swUsed) + ' / ' + mb(tv.swap.total) + ' MB zram', warn: 0.6, crit: 0.85 }) +
-  metricTile({ icon: 'storage', title: 'Storage', value: pct(tv.disk.used, tv.disk.size), max: 100, text: pct(tv.disk.used, tv.disk.size) + '%', sub: (tv.disk.size - tv.disk.used).toFixed(1) + ' GB free of ' + tv.disk.size + ' GB', warn: 0.8, crit: 0.92 }) +
-  (tv.temp ? metricTile({ icon: 'temp', title: 'SoC temperature', value: tv.temp, max: 110, text: tv.temp + '°', sub: 'hottest sensor', warn: 0.6, crit: 0.75 }) : '') +
-  '</div><div style="margin-top:12px">' + ((tv.core || []).length ? coreRow(tv.core.map(c => ({ n: c.n, use: c.online ? c.use : null, ghz: c.online && c.mhz ? ghz(c.mhz) : 'offline' }))) : '') + '</div><div class="sec"></div>' +
-  rowBar('Quiet Home', 'pid ' + S.qh.pid + ' · up ' + fmtUp(S.qh.uptime), pct(S.qh.rss, 400), S.qh.rss + '<small> MB</small>', 'g');
+ const histMin = Math.max(0, hist.load.length - 1) * 0.5;
+ const perf = metricsPage({ load: tv.load, loadHist: hist.load, memHist: hist.mem, histSub: hist.load.length > 1 ? 'last ' + (histMin >= 1 ? Math.round(histMin) + ' min' : Math.round(histMin * 60) + ' s') + ' · every 30 s' : 'collecting, every 30 s',
+  cpu, cores: (tv.core || []).map(c => ({ n: c.n, use: c.online ? c.use : null, ghz: c.online && c.mhz ? ghz(c.mhz) : 'offline' })), cpuSub: tv.cores + ' cores' + (cores.length && cores[0].mhz ? ' · ' + ghz(cores[0].mhz) : ''),
+  mem: pct(memUsed, tv.mem.total), memSub: mb(memUsed) + ' / ' + mb(tv.mem.total) + ' MB', swap: pct(swUsed, tv.swap.total), swapSub: mb(swUsed) + ' / ' + mb(tv.swap.total) + ' MB zram',
+  storage: pct(tv.disk.used, tv.disk.size), storageSub: (tv.disk.size - tv.disk.used).toFixed(1) + ' GB free of ' + tv.disk.size + ' GB', temp: tv.temp || null,
+  app: { mb: S.qh.rss, sub: 'pid ' + S.qh.pid + ' · up ' + fmtUp(S.qh.uptime) } });
  const stor = '<h2>Storage</h2><div class="lbl">App space</div><div class="big">' + (tv.disk.size - tv.disk.used).toFixed(1) + '<small>GB free</small></div><div class="meta" style="margin:8px 0 16px">' + pct(tv.disk.used, tv.disk.size) + ' % of ' + tv.disk.size + ' GB used</div>';
  const conn = '<h2>Connections</h2>' + wifiCard({ dbm: tv.wifi.dbm, quality: tv.wifi.quality, ssid: tv.wifi.ssid, ip: tv.ip, ha: S.ha.connected });
  const info = '<h2>System info</h2><div class="kv"><span>Model</span><span>' + esc(tv.model) + '</span><span>Firmware</span><span>' + esc(tv.fw) + '</span><span>Tizen</span><span>' + esc(tv.tizen) + '</span><span>Up since</span><span>' + fmtUp(tv.uptime) + '</span><span>Quiet Home</span><span>' + esc(S.qh.version) + '</span><span>Firmware update</span>' + updTxt(tv) + '</div>';
@@ -881,7 +1182,7 @@ P.metrics = () => {
  if (t === 'Storage') return '<div class="grid"><div>' + stor + metricStyles() + '<div class="qg-grid">' + metricTile({ icon: 'storage', title: 'App space', value: pct(tv.disk.used, tv.disk.size), max: 100, text: pct(tv.disk.used, tv.disk.size) + '%', sub: tv.disk.size + ' GB in total', warn: 0.8, crit: 0.92 }) + '</div></div></div>';
  if (t === 'Connections') return '<div class="grid"><div>' + conn + '</div></div>';
  if (t === 'System info') return '<div class="grid"><div>' + info + '</div></div>';
- return '<div class="grid"><div><h2>Load</h2><div class="slider" style="align-items:flex-end"><div class="big">' + tv.load[0].toFixed(0) + '</div><div style="flex:1">' + spark(hist.load, 50) + '<div class="foot" style="margin:6px 0 0"><span>1 · 5 · 15 min: ' + tv.load.map(x => x.toFixed(1)).join(' · ') + '</span><span>' + tv.mhz / 1000 + ' GHz</span></div></div></div><div class="sec"></div>' + perf + '</div><div>' + stor + '<div class="sec"></div>' + conn + '</div></div>';
+ return '<div class="grid"><div>' + perf + '</div><div>' + conn + '</div></div>';
 };
 
 P.appear = () => { const W = S.wall || { mode: 'auto' }, ph = S.photos || [], K = encodeURIComponent(KEY);
@@ -996,9 +1297,9 @@ window.addEventListener('hashchange', () => { page = (location.hash || '#control
 async function load() {
  try {
   const r = await api('state'); if (!r || r.ok === false) return;
-  S = r; hist.load.push(S.tv.load[0]); hist.mem.push(pct(S.tv.mem.total - S.tv.mem.avail, S.tv.mem.total));
-  if (hist.load.length > 60) { hist.load.shift(); hist.mem.shift(); }
-  if (DEMO && hist.load.length < 40) { for (let i = 0; i < 40; i++) { hist.load.unshift(28 + Math.random() * 8); hist.mem.unshift(60 + Math.random() * 10); } }
+  S = r; if (!hist.at || Date.now() - hist.at >= 30000) { hist.at = Date.now(); hist.load.push(S.tv.load[0]); hist.mem.push(pct(S.tv.mem.total - S.tv.mem.avail, S.tv.mem.total)); }
+  if (hist.load.length > 50) { hist.load.shift(); hist.mem.shift(); }
+  if (DEMO && hist.load.length < 40) { for (let i = 0; i < 49; i++) { hist.load.unshift(28 + Math.random() * 8); hist.mem.unshift(60 + Math.random() * 10); } }
   if (!(document.activeElement && document.activeElement.classList.contains('inp'))) render();
  } catch (e) { if (e.message !== 'key' && !S) { document.getElementById('root').innerHTML = '<div class="login"><p class="meta">TV not reachable. Is it on and in the same network?</p></div>'; } }
 }
