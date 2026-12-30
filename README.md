@@ -14,7 +14,7 @@ The [Glasshouse](https://github.com/rorygallagher2024/glasshouse) home screen, p
 
 Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max on HDMI 2.
 
-![TV dashboard](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/dashboard.jpg?v=20261230b)
+![TV dashboard](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/dashboard-2026-12.jpg)
 
 ## What it does
 
@@ -41,7 +41,7 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 
 | Phone web page | Metrics on a computer |
 |---|---|
-| ![Phone](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/web-phone.jpg?v=20261230b) | ![Metrics](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/web-metrics.jpg?v=20261230b) |
+| ![Phone](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/web-phone-2026-12.jpg) | ![Metrics](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/web-metrics-2026-12.jpg) |
 
 | Screensaver | Glasshouse home with HA row and notification |
 |---|---|
