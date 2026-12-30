@@ -61,6 +61,8 @@ h2{font-size:11px;letter-spacing:1.8px;color:var(--sub);text-transform:uppercase
 .row .k small{display:block;letter-spacing:0;text-transform:none;color:var(--mute);font-size:12px;margin-top:2px}
 .row .v{text-align:right;font-size:20px;font-weight:300;white-space:nowrap}
 .row .v small{font-size:11px;color:var(--sub)}
+.qg-gauge{width:100%!important;height:auto!important}
+.qg-ico svg{width:100%!important;height:100%!important}
 .wf-icon{width:88px!important;height:76px!important}
 @media (max-width:440px){.wf-icon{width:72px!important;height:62px!important}}
 .gauges{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin:6px 0 18px}
@@ -214,7 +216,7 @@ let drawer = false, S = null, page = (location.hash || '#control').slice(1), tab
 
 function demoState() {
  return { ok: true,
-  tv: { model: 'UA75BU8100KXXT', name: 'Samsung 75" BU8100', fw: 'T-KSU2EBUABC-1710.0', tizen: '6.5', ip: '192.168.1.50', uptime: 103000, load: [31.6, 31.2, 30.9], cores: 4, mhz: 1350, core: [{ n: 0, use: 62, mhz: 1350, online: true }, { n: 1, use: 48, mhz: 1350, online: true }, { n: 2, use: 71, mhz: 1350, online: true }, { n: 3, use: 39, mhz: 1350, online: true }], mem: { total: 1602412, avail: 586312 }, swap: { total: 1061792, free: 658036 }, disk: { size: 3.9, used: 2.8 }, wifi: { dbm: -50, quality: 70, ssid: 'Wi-Fi' }, update_waiting: false, root: true },
+  tv: { model: 'UA75BU8100KXXT', name: 'Samsung 75" BU8100', fw: 'T-KSU2EBUABC-1710.0', tizen: '6.5', ip: '192.168.1.50', uptime: 103000, load: [31.6, 31.2, 30.9], cores: 4, mhz: 1350, temp: 64, core: [{ n: 0, use: 62, mhz: 1350, online: true }, { n: 1, use: 48, mhz: 1350, online: true }, { n: 2, use: 71, mhz: 1350, online: true }, { n: 3, use: 39, mhz: 1350, online: true }], mem: { total: 1602412, avail: 586312 }, swap: { total: 1061792, free: 658036 }, disk: { size: 3.9, used: 2.8 }, wifi: { dbm: -50, quality: 70, ssid: 'Wi-Fi' }, update_waiting: false, root: true },
   qh: { version: 'Concept E · build 17', pid: 2111, paused: false, saver: false, front: 'home', uptime: 4200, rss: 133, lan: 8140, local: 8131 },
   audio: { volume: 14, mute: false, output: 'TV speaker' },
   picture: { brightness: 35, min: 0, max: 50 },
@@ -292,6 +294,332 @@ function gauge(title, val, max, txt, sub, sev, small) {
   (small ? '<div class="gv">' + txt + '</div>' : '') +
   '<div class="gt">' + title + '</div>' + (sub ? '<div class="gs">' + sub + '</div>' : '') + '</div>';
 }
+// System tiles and CPU core row for the Metrics page
+function metricStyles() {
+  return `<style>
+    .qg-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      width: 100%;
+      box-sizing: border-box;
+      font-family: "Manrope", "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .qg-card {
+      background: #141417;
+      border: 1px solid #232328;
+      border-radius: 16px;
+      padding: 14px 14px 12px 14px;
+      color: #ece7df;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+    }
+    .qg-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .qg-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: #ece7df;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .qg-ico {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      color: #9a978f;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qg-ico svg {
+      width: 100%;
+      height: 100%;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .qg-gauge-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 170px;
+      margin: 2px auto 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .qg-gauge {
+      width: 100%;
+      height: auto;
+      display: block;
+      overflow: visible;
+    }
+    .qg-track {
+      fill: none;
+      stroke: #26262c;
+      stroke-width: 7;
+      stroke-linecap: round;
+    }
+    .qg-arc {
+      fill: none;
+      stroke-width: 7;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.45s ease, stroke 0.3s ease;
+    }
+    .qg-ticks line {
+      stroke: #34343c;
+      stroke-width: 1.1;
+      stroke-linecap: round;
+    }
+    .qg-scale-lbl {
+      font-size: 9px;
+      fill: #9a978f;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+    .qg-center {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      pointer-events: none;
+    }
+    .qg-val {
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: -0.02em;
+      color: #ece7df;
+      font-variant-numeric: tabular-nums;
+    }
+    .qg-sub {
+      margin-top: 4px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #9a978f;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+      font-variant-numeric: tabular-nums;
+    }
+    .qg-cores-card {
+      grid-column: 1 / -1;
+      background: #141417;
+      border: 1px solid #232328;
+      border-radius: 16px;
+      padding: 13px 14px;
+      color: #ece7df;
+      box-sizing: border-box;
+      font-family: "Manrope", "Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .qg-cores-head {
+      font-size: 13px;
+      font-weight: 600;
+      color: #ece7df;
+      margin-bottom: 10px;
+      letter-spacing: 0.01em;
+    }
+    .qg-cores-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .qg-core {
+      background: #101013;
+      border: 1px solid #232328;
+      border-radius: 11px;
+      padding: 8px 9px;
+      box-sizing: border-box;
+      min-width: 0;
+    }
+    .qg-core-lbl {
+      font-size: 10px;
+      font-weight: 500;
+      color: #9a978f;
+      margin-bottom: 2px;
+      white-space: nowrap;
+    }
+    .qg-core-use {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: #ece7df;
+      font-variant-numeric: tabular-nums;
+    }
+    .qg-core-ghz {
+      font-size: 10px;
+      font-weight: 500;
+      color: #9a978f;
+      margin: 2px 0 7px 0;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .qg-bar {
+      width: 100%;
+      height: 5px;
+      border-radius: 99px;
+      background: #26262c;
+      overflow: hidden;
+    }
+    .qg-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.4s ease, background-color 0.3s ease;
+    }
+    @media (max-width: 390px) {
+      .qg-card {
+        padding: 12px 11px 10px 11px;
+      }
+      .qg-val {
+        font-size: 22px;
+      }
+      .qg-sub {
+        font-size: 10px;
+      }
+      .qg-cores-row {
+        gap: 6px;
+      }
+      .qg-core {
+        padding: 7px 6px;
+      }
+      .qg-core-use {
+        font-size: 14px;
+      }
+      .qg-core-ghz {
+        font-size: 9px;
+      }
+    }
+  </style>`;
+}
+
+function metricTile(t) {
+  var icons = {
+    cpu: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
+    memory: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 7v4M11 7v4M15 7v4M7 17v2M12 17v2M17 17v2"/></svg>',
+    swap: '<svg viewBox="0 0 24 24"><path d="M4 9h14l-3.5-3.5M20 15H6l3.5 3.5"/></svg>',
+    storage: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 14h16M8 17h.01M12 17h4"/></svg>',
+    temp: '<svg viewBox="0 0 24 24"><path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0z"/><path d="M12 11v6"/></svg>'
+  };
+
+  var isTemp = t.icon === 'temp';
+  var minVal = isTemp ? 30 : 0;
+  var maxVal = typeof t.max === 'number' && t.max > minVal ? t.max : (isTemp ? 110 : 100);
+  var raw = typeof t.value === 'number' && !isNaN(t.value) ? t.value : null;
+  var frac = raw === null ? 0 : Math.max(0, Math.min(1, (raw - minVal) / (maxVal - minVal)));
+
+  var warn = typeof t.warn === 'number' ? t.warn : 0.72;
+  var crit = typeof t.crit === 'number' ? t.crit : 0.88;
+  var color = '#e8c04a';
+  if (raw === null) {
+    color = '#3a3a42';
+  } else if (frac >= crit) {
+    color = '#db4437';
+  } else if (frac >= warn) {
+    color = '#ffa600';
+  }
+
+  var cx = 80;
+  var cy = 74;
+  var r = 56;
+  var circ = Math.PI * r;
+  var offset = circ * (1 - frac);
+
+  var ticks = '';
+  var steps = 20;
+  for (var i = 0; i <= steps; i++) {
+    var ang = Math.PI + (Math.PI * i) / steps;
+    var major = i % 5 === 0;
+    var r1 = major ? r - 11 : r - 8.5;
+    var r2 = r - 5;
+    var x1 = (cx + Math.cos(ang) * r1).toFixed(1);
+    var y1 = (cy + Math.sin(ang) * r1).toFixed(1);
+    var x2 = (cx + Math.cos(ang) * r2).toFixed(1);
+    var y2 = (cy + Math.sin(ang) * r2).toFixed(1);
+    ticks += '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"/>';
+  }
+
+  var scaleLabels = isTemp
+    ? '<text class="qg-scale-lbl" x="14" y="77" text-anchor="end">30</text><text class="qg-scale-lbl" x="146" y="77" text-anchor="start">110</text>'
+    : '';
+
+  var iconSvg = icons[t.icon] || icons.cpu;
+  var displayText = t.text !== undefined && t.text !== null ? String(t.text) : (raw === null ? '--' : String(raw));
+  var subText = t.sub ? String(t.sub) : '';
+
+  return '' +
+    '<div class="qg-card">' +
+      '<div class="qg-head">' +
+        '<div class="qg-title">' + (t.title || '') + '</div>' +
+        '<div class="qg-ico">' + iconSvg + '</div>' +
+      '</div>' +
+      '<div class="qg-gauge-wrap">' +
+        '<svg class="qg-gauge" viewBox="0 0 160 88">' +
+          '<path class="qg-track" d="M 24 74 A 56 56 0 0 1 136 74"/>' +
+          '<g class="qg-ticks">' + ticks + '</g>' +
+          '<path class="qg-arc" d="M 24 74 A 56 56 0 0 1 136 74" stroke="' + color + '" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + offset.toFixed(2) + '"/>' +
+          scaleLabels +
+        '</svg>' +
+        '<div class="qg-center">' +
+          '<div class="qg-val">' + displayText + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="qg-sub">' + subText + '</div>' +
+    '</div>';
+}
+
+function coreRow(cores) {
+  var list = Array.isArray(cores) ? cores : [];
+  var items = '';
+  for (var i = 0; i < list.length; i++) {
+    var c = list[i] || {};
+    var n = c.n !== undefined ? c.n : i;
+    var raw = typeof c.use === 'number' && !isNaN(c.use) ? Math.max(0, Math.min(100, c.use)) : null;
+    var barW = raw === null ? 0 : raw;
+    var barColor = '#e8c04a';
+    if (raw === null) {
+      barColor = '#3a3a42';
+    } else if (raw >= 88) {
+      barColor = '#db4437';
+    } else if (raw >= 75) {
+      barColor = '#ffa600';
+    }
+    var useText = raw === null ? '--' : Math.round(raw) + '%';
+    var ghzText = c.ghz ? String(c.ghz) : '-- GHz';
+
+    items += '' +
+      '<div class="qg-core">' +
+        '<div class="qg-core-lbl">Core ' + n + '</div>' +
+        '<div class="qg-core-use">' + useText + '</div>' +
+        '<div class="qg-core-ghz">' + ghzText + '</div>' +
+        '<div class="qg-bar"><div class="qg-bar-fill" style="width:' + barW + '%;background:' + barColor + ';"></div></div>' +
+      '</div>';
+  }
+
+  return '' +
+    '<div class="qg-cores-card">' +
+      '<div class="qg-cores-head">' + list.length + ' CPU cores</div>' +
+      '<div class="qg-cores-row">' + items + '</div>' +
+    '</div>';
+}
+
 // Wi-Fi card for the Connections section
 function wifiCard(d) {
   const dbm = Number(d.dbm ?? -100);
@@ -538,18 +866,19 @@ P.metrics = () => {
  const memUsed = tv.mem.total - tv.mem.avail, swUsed = tv.swap.total - tv.swap.free;
  const cores = (tv.core || []).filter(c => c.online && c.use != null), cpu = cores.length ? Math.round(cores.reduce((a, c) => a + c.use, 0) / cores.length) : null;
  const ghz = m => m >= 1000 ? (m / 1000).toFixed(2) + ' GHz' : m + ' MHz';
- const perf = '<h2>System</h2><div class="gauges">' +
-  gauge('Processor', cpu, 100, cpu == null ? '–' : cpu + '%', tv.cores + ' cores' + (cores.length && cores[0].mhz ? ' · ' + ghz(cores[0].mhz) : ''), [0.85, 0.95]) +
-  gauge('Memory', pct(memUsed, tv.mem.total), 100, pct(memUsed, tv.mem.total) + '%', mb(memUsed) + ' / ' + mb(tv.mem.total) + ' MB', [0.8, 0.92]) +
-  gauge('Swap', pct(swUsed, tv.swap.total), 100, pct(swUsed, tv.swap.total) + '%', mb(swUsed) + ' / ' + mb(tv.swap.total) + ' MB zram', [0.6, 0.85]) +
-  (tv.temp ? gauge('SoC temp', tv.temp, 110, tv.temp + '°', 'hottest sensor', [0.68, 0.8]) : '') +
-  '</div>' + ((tv.core || []).length ? '<h2>Cores</h2><div class="gauges small">' + tv.core.map(c => gauge('Core ' + c.n, c.online ? c.use : null, 100, c.online && c.use != null ? c.use + '%' : 'off', c.online ? (c.mhz ? ghz(c.mhz) : '') : 'offline', [0.85, 0.95], true)).join('') + '</div>' : '') +
+ const perf = '<h2>System</h2>' + metricStyles() + '<div class="qg-grid">' +
+  metricTile({ icon: 'cpu', title: 'Processor', value: cpu, max: 100, text: cpu == null ? '–' : cpu + '%', sub: tv.cores + ' cores' + (cores.length && cores[0].mhz ? ' · ' + ghz(cores[0].mhz) : ''), warn: 0.85, crit: 0.95 }) +
+  metricTile({ icon: 'memory', title: 'Memory', value: pct(memUsed, tv.mem.total), max: 100, text: pct(memUsed, tv.mem.total) + '%', sub: mb(memUsed) + ' / ' + mb(tv.mem.total) + ' MB', warn: 0.8, crit: 0.92 }) +
+  metricTile({ icon: 'swap', title: 'Swap', value: pct(swUsed, tv.swap.total), max: 100, text: pct(swUsed, tv.swap.total) + '%', sub: mb(swUsed) + ' / ' + mb(tv.swap.total) + ' MB zram', warn: 0.6, crit: 0.85 }) +
+  metricTile({ icon: 'storage', title: 'Storage', value: pct(tv.disk.used, tv.disk.size), max: 100, text: pct(tv.disk.used, tv.disk.size) + '%', sub: (tv.disk.size - tv.disk.used).toFixed(1) + ' GB free of ' + tv.disk.size + ' GB', warn: 0.8, crit: 0.92 }) +
+  (tv.temp ? metricTile({ icon: 'temp', title: 'SoC temperature', value: tv.temp, max: 110, text: tv.temp + '°', sub: 'hottest sensor', warn: 0.6, crit: 0.75 }) : '') +
+  '</div><div style="margin-top:12px">' + ((tv.core || []).length ? coreRow(tv.core.map(c => ({ n: c.n, use: c.online ? c.use : null, ghz: c.online && c.mhz ? ghz(c.mhz) : 'offline' }))) : '') + '</div><div class="sec"></div>' +
   rowBar('Quiet Home', 'pid ' + S.qh.pid + ' · up ' + fmtUp(S.qh.uptime), pct(S.qh.rss, 400), S.qh.rss + '<small> MB</small>', 'g');
- const stor = '<h2>Storage</h2><div class="lbl">App space</div><div class="big">' + (tv.disk.size - tv.disk.used).toFixed(1) + '<small>GB free</small></div><div class="meta" style="margin:8px 0 16px">' + pct(tv.disk.used, tv.disk.size) + ' % of ' + tv.disk.size + ' GB used</div><div class="gauges" style="max-width:220px">' + gauge('Storage', pct(tv.disk.used, tv.disk.size), 100, pct(tv.disk.used, tv.disk.size) + '%', 'of ' + tv.disk.size + ' GB', [0.8, 0.92]) + '</div>';
+ const stor = '<h2>Storage</h2><div class="lbl">App space</div><div class="big">' + (tv.disk.size - tv.disk.used).toFixed(1) + '<small>GB free</small></div><div class="meta" style="margin:8px 0 16px">' + pct(tv.disk.used, tv.disk.size) + ' % of ' + tv.disk.size + ' GB used</div>';
  const conn = '<h2>Connections</h2>' + wifiCard({ dbm: tv.wifi.dbm, quality: tv.wifi.quality, ssid: tv.wifi.ssid, ip: tv.ip, ha: S.ha.connected });
  const info = '<h2>System info</h2><div class="kv"><span>Model</span><span>' + esc(tv.model) + '</span><span>Firmware</span><span>' + esc(tv.fw) + '</span><span>Tizen</span><span>' + esc(tv.tizen) + '</span><span>Up since</span><span>' + fmtUp(tv.uptime) + '</span><span>Quiet Home</span><span>' + esc(S.qh.version) + '</span><span>Firmware update</span>' + updTxt(tv) + '</div>';
  if (t === 'Performance') return '<div class="grid"><div>' + perf + '<h2 style="margin-top:24px">Running on the TV</h2><p class="meta">Apps and system programs, largest first (memory in use).</p><div class="kv">' + ((tv.running || []).length ? tv.running.map(r => '<span>' + (r.kind === 'app' ? '<b class="gold">' + esc(r.name) + '</b>' : esc(r.name)) + (r.n > 1 ? ' <small class="meta">×' + r.n + '</small>' : '') + '</span><span>' + (r.mb != null ? r.mb + ' MB' : '<span class="meta">running</span>') + '</span>').join('') : '<span>Could not read the process list</span><span></span>') + '</div></div><div><h2>Load, last minutes</h2>' + spark(hist.load, 50) + '<h2 style="margin-top:24px">Memory used</h2>' + spark(hist.mem, 100) + '</div></div>';
- if (t === 'Storage') return '<div class="grid"><div>' + stor + '</div></div>';
+ if (t === 'Storage') return '<div class="grid"><div>' + stor + metricStyles() + '<div class="qg-grid">' + metricTile({ icon: 'storage', title: 'App space', value: pct(tv.disk.used, tv.disk.size), max: 100, text: pct(tv.disk.used, tv.disk.size) + '%', sub: tv.disk.size + ' GB in total', warn: 0.8, crit: 0.92 }) + '</div></div></div>';
  if (t === 'Connections') return '<div class="grid"><div>' + conn + '</div></div>';
  if (t === 'System info') return '<div class="grid"><div>' + info + '</div></div>';
  return '<div class="grid"><div><h2>Load</h2><div class="slider" style="align-items:flex-end"><div class="big">' + tv.load[0].toFixed(0) + '</div><div style="flex:1">' + spark(hist.load, 50) + '<div class="foot" style="margin:6px 0 0"><span>1 · 5 · 15 min: ' + tv.load.map(x => x.toFixed(1)).join(' · ') + '</span><span>' + tv.mhz / 1000 + ' GHz</span></div></div></div><div class="sec"></div>' + perf + '</div><div>' + stor + '<div class="sec"></div>' + conn + '</div></div>';
