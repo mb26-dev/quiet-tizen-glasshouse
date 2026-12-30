@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
 <script>
+// While a Quiet Home popup (question, quick controls) has the remote, the page ignores keys.
+window.qhModal = false;
+['keydown', 'keyup', 'keypress'].forEach(function (t) { window.addEventListener(t, function (e) { if (window.qhModal) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); });
+</script>
+<script>
 /* Quiet Home (Samsung Tizen) port of Glasshouse Home - github.com/rorygallagher2024/glasshouse, MIT (c) Rory Gallagher.
    Changes: remote key codes for Samsung (Back 10009, CH 427/428) and a note to Quiet Home on every key,
    so its own timers (auto-return, dimming) know someone is using Home. */

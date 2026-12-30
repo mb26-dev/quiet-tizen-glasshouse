@@ -16,6 +16,17 @@ public sealed class TvNotify
     public static volatile string QuestionJson;   // open question for the phone page, null when none
     public static volatile string WebAnswer;      // answer given on the phone page, picked up by the pump
     public static volatile bool PanelOpen;
+    public static Action<bool> ModalChanged;           // Home blocks the page's keys while a popup has the remote
+    static Tizen.NUI.Timer modalOff;
+    void Modal(bool on)
+    {
+        try { modalOff?.Stop(); } catch { }
+        if (on) { ModalChanged?.Invoke(true); return; }
+        // release a moment later, so the key-up of OK/Back does not reach the page either
+        modalOff = new Tizen.NUI.Timer(500);
+        modalOff.Tick += (s, e) => { if (qwin == null && pwin == null) ModalChanged?.Invoke(false); return false; };
+        modalOff.Start();
+    }
 
     Window qwin, pwin, dwin;
     Tizen.NUI.Timer qTimer, pIdle, dTimer, dFrame;
@@ -254,12 +265,14 @@ public sealed class TvNotify
         {
             if (e.Key.State != Key.StateType.Down) return;
             string k = e.Key.KeyPressedName;
+            DebugLog.Info("Notify", "question key " + k);
             if (k == "Left") { qSel = Math.Max(0, qSel - 1); PaintQuestion(); }
             else if (k == "Right") { qSel = Math.Min(qActions.Count - 1, qSel + 1); PaintQuestion(); }
             else if (k == "Return" || k == "KP_Enter" || k == "Select") Answer(qActions[qSel].Item1, "remote");
             else if (k == "XF86Back" || k == "Escape") Answer("dismissed", "remote");
         };
         qwin.Show(); try { qwin.Raise(); } catch { }
+        Modal(true);
         QuestionJson = JsonSerializer.Serialize(new Dictionary<string, object> { ["id"] = qId, ["title"] = title, ["message"] = message, ["actions"] = actions.Select(x => new Dictionary<string, object> { ["id"] = x.Item1, ["title"] = x.Item2 }).ToList() });
         DebugLog.Info("Notify", "question '" + qId + "' shown");
         qTimer = new Tizen.NUI.Timer((uint)(seconds * 1000));
@@ -295,6 +308,7 @@ public sealed class TvNotify
         if (qwin == null) return;
         try { qwin.Hide(); qwin.Dispose(); } catch { }
         qwin = null;
+        Modal(false);
     }
 
     // ------------------------------------------------------------ quick controls overlay
@@ -329,12 +343,14 @@ public sealed class TvNotify
             if (e.Key.State != Key.StateType.Down) return;
             RestartIdle();
             string k = e.Key.KeyPressedName;
+            DebugLog.Info("Notify", "panel key " + k);
             if (k == "Up") { pSel = Math.Max(0, pSel - 1); PaintPanel(); }
             else if (k == "Down") { pSel = Math.Min(pIds.Count - 1, pSel + 1); PaintPanel(); }
             else if (k == "Return" || k == "KP_Enter" || k == "Select") ToggleRow(pSel);
             else if (k == "XF86Back" || k == "Escape") HidePanel();
         };
         pwin.Show(); try { pwin.Raise(); } catch { }
+        Modal(true);
         PanelOpen = true;
         RestartIdle();
         DebugLog.Info("Notify", "quick controls shown (" + ids.Count + ")");
@@ -371,12 +387,15 @@ public sealed class TvNotify
         if (d == "scene" || d == "script") svc = "turn_on";
         else if (d == "lock") { pRows[i].val.Text = "Use the app"; return; }
         else if (d != "light" && d != "switch" && d != "fan" && d != "input_boolean" && d != "climate" && d != "cover" && d != "media_player") { svcDomain = "homeassistant"; }
+        var cur = HomeAssistant.Get(id);
+        if (cur == null || !cur.Available) { pRows[i].val.Text = "Offline"; DebugLog.Info("Notify", "quick " + id + " is offline"); return; }
         pRows[i].val.Text = "…";
         System.Threading.Tasks.Task.Run(async () =>
         {
             try
             {
-                await HomeAssistant.CallServiceAsync(svcDomain, svc, new Dictionary<string, object> { ["entity_id"] = id }).ConfigureAwait(false);
+                bool ok = await HomeAssistant.CallServiceAsync(svcDomain, svc, new Dictionary<string, object> { ["entity_id"] = id }).ConfigureAwait(false);
+                DebugLog.Info("Notify", "quick " + svcDomain + "." + svc + " " + id + " -> " + ok);
                 await System.Threading.Tasks.Task.Delay(700).ConfigureAwait(false);
                 await HomeAssistant.RefreshOneAsync(id).ConfigureAwait(false);
             }
@@ -393,6 +412,7 @@ public sealed class TvNotify
         if (pwin == null) return;
         try { pwin.Hide(); pwin.Dispose(); } catch { }
         pwin = null;
+        Modal(false);
     }
 
     // The colour names script.tv_popup already uses (Fire TV popups), as an accent bar.

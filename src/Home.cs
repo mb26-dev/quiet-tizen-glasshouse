@@ -295,6 +295,7 @@ public sealed class QuietHome : NUIApplication
   clockTimer.Tick+=(s,e)=>{if(clock!=null)clock.Text=GetFormattedDate();UpdateGlassClock();UpdateWallpaper();return true;};clockTimer.Start();
   HomeAssistant.Load();
   try{tvNotify=new TvNotify(ScreenWidth,ScreenHeight);tvNotify.Start();}catch(Exception ex){DebugLog.Warn("Notify","start failed",ex);}
+  TvNotify.ModalChanged=on=>{popupModal=on;try{web?.Eval("window.qhModal="+(on?"true":"false"));}catch{}};
   try{HaEvents.Start();}catch(Exception ex){DebugLog.Warn("HAEvents","start failed",ex);}
   StartExtrasTimers();
   if(HomeAssistant.WebHome)OpenWeb(true);
@@ -1083,9 +1084,11 @@ public sealed class QuietHome : NUIApplication
   WriteState("focus");
  }
 
+ volatile bool popupModal;
  void OnKey(object sender,Window.KeyEventArgs e)
  {
   if(e.Key==null)return;
+  if(popupModal)return;
   string k=e.Key.KeyPressedName;
   var state=e.Key.State;
   if(state==Key.StateType.Down)CancelAutoReturn();
