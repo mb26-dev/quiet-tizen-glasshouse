@@ -56,6 +56,8 @@ public sealed class HaConfig
     [JsonPropertyName("tv_remote")] public string TvRemote { get; set; } = "";       // HA remote entity of this TV (Samsung Smart TV integration), used by the phone page
     [JsonPropertyName("fuel_history")] public string FuelHistory { get; set; } = "";  // statistic id, 30 daily means for the fuel card sparkline
     [JsonPropertyName("controls")] public List<string> Controls { get; set; } = new List<string>(); // extra entities the dashboard may toggle
+    [JsonPropertyName("quick_controls")] public List<string> QuickControls { get; set; } = new List<string>(); // entities for the quick controls overlay
+    [JsonPropertyName("doorbell_camera")] public string DoorbellCamera { get; set; } = "";  // HA camera entity shown by a "doorbell" popup without its own camera
 }
 
 public sealed class HaEntityState
@@ -122,6 +124,7 @@ public static class HomeAssistant
         if (!string.IsNullOrEmpty(config.Weather)) yield return config.Weather;
         foreach (var v in config.Values) if (!string.IsNullOrEmpty(v.Entity)) yield return v.Entity;
         foreach (var c in config.Cards) if (!string.IsNullOrEmpty(c.Entity)) yield return c.Entity;
+        foreach (var q in config.QuickControls) if (!string.IsNullOrEmpty(q)) yield return q.Split('|')[0].Trim();
     }
 
     /// <summary>Fetch all configured entities in the background (never blocks the UI thread).</summary>
@@ -245,7 +248,24 @@ public static class HomeAssistant
         }
     }
 
-    /// <summary>Renders a Jinja template in Home Assistant (POST /api/template).</summary>
+/// <summary>Fires an event on Home Assistant's bus (POST /api/events/&lt;type&gt;).</summary>
+    public static async Task<bool> FireEventAsync(string type, Dictionary<string, object> data)
+    {
+        if (!Enabled) return false;
+        using (var content = new StringContent(JsonSerializer.Serialize(data), Encoding.UTF8, "application/json"))
+        using (var resp = await client.PostAsync(config.Url.TrimEnd('/') + "/api/events/" + type, content).ConfigureAwait(false))
+            return resp.IsSuccessStatusCode;
+    }
+
+    /// <summary>Current still image of a camera entity (camera_proxy), or null.</summary>
+    public static async Task<byte[]> CameraImageAsync(string entityId)
+    {
+        if (!Enabled || string.IsNullOrEmpty(entityId) || !entityId.StartsWith("camera.")) return null;
+        using (var resp = await client.GetAsync(config.Url.TrimEnd('/') + "/api/camera_proxy/" + entityId).ConfigureAwait(false))
+            return resp.IsSuccessStatusCode ? await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false) : null;
+    }
+
+        /// <summary>Renders a Jinja template in Home Assistant (POST /api/template).</summary>
     public static async Task<string> RenderTemplateAsync(string template)
     {
         if (!Enabled || string.IsNullOrWhiteSpace(template)) return "";

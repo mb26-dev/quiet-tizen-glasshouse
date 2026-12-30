@@ -70,6 +70,7 @@ h2{font-size:11px;letter-spacing:1.8px;color:var(--sub);text-transform:uppercase
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
 .kv span:nth-child(odd){color:var(--mute)}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.gold{color:var(--gold)}
+.inp{width:100%;background:#16161a;border:1px solid #2c2c31;border-radius:10px;color:inherit;font:inherit;padding:10px 12px}.inp:focus{outline:none;border-color:var(--gold)}
 .btns{display:flex;flex-wrap:wrap;gap:10px}
 .btn{border:1px solid var(--line);background:#ffffff06;border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:10px;font-size:14px;min-height:46px}
 .btn svg{width:18px;height:18px;color:var(--gold)}
@@ -275,12 +276,21 @@ function rowBar(k, sub, p, val, cls) { return '<div class="row"><div class="k">'
 function spark(arr, max) { const a = arr.slice(-48); return '<div class="spark">' + a.map(x => '<i style="height:' + Math.max(4, Math.round(x / max * 100)) + '%"></i>').join('') + '</div>'; }
 
 const P = {};
+const visIns = () => (S.inputs || []).filter(i => !i.hidden);
+function questionCard() {
+ const q = S.question; if (!q) return '';
+ return '<div class="card" style="margin-bottom:20px;border:1px solid var(--gold)"><div class="lbl">Question on the TV</div><div class="big" style="font-size:28px">' + esc(q.title) + '</div><p class="meta">' + esc(q.message || '') + '</p><div class="btns">' + (q.actions || []).map(x => '<button class="btn" data-a="answer" data-v="' + esc(x.id) + '">' + esc(x.title) + '</button>').join('') + '</div></div>';
+}
+function sleepCard() {
+ const sl = S.sleep || {}; const b = m => '<button class="btn' + (sl.on && m && Math.abs(sl.left - m) < 1 ? ' gold' : '') + '" data-a="sleep" data-m="' + m + '">' + (m ? m + ' min' : 'Off') + '</button>';
+ return '<h2 style="margin-top:26px">Sleep timer</h2><div class="card"><div class="lbl">' + (sl.on ? 'TV turns off in' : 'Not set') + '</div>' + (sl.on ? '<div class="big">' + sl.left + '<small>min</small></div>' : '') + '<div class="btns" style="margin-top:12px">' + [30, 60, 90, 120].map(b).join('') + b(0) + '</div></div>';
+}
 P.control = () => {
- const ins = (S.inputs || []).map(i => '<button class="tile' + (S.source === 'hdmi' + i.n ? ' sel' : '') + '" data-a="source" data-n="' + i.n + '">' + svg(i.hdmi ? 'firetv' : 'tv') + '<b>' + esc(i.name) + '</b><span>' + 'HDMI ' + i.n + '</span></button>').join('');
- return '<div class="grid"><div><h2>Now on screen</h2><div class="card"><div class="lbl">Showing</div><div class="big" style="font-size:40px">' + esc(frontLabel()) + '</div><div style="margin-top:14px">' + nowChips() + '</div></div>' +
-  '<h2 style="margin-top:26px">Volume</h2><div class="card"><div class="slider"><button class="btn" data-a="key" data-k="XF86AudioMute">' + svg('mute') + '</button><input type="range" min="0" max="100" value="' + S.audio.volume + '" id="volr"><b>' + S.audio.volume + '</b></div></div></div>' +
+ const ins = visIns().map(i => '<button class="tile' + (S.source === 'hdmi' + i.n ? ' sel' : '') + '" data-a="source" data-n="' + i.n + '">' + svg(i.hdmi ? 'firetv' : 'tv') + '<b>' + esc(i.name) + '</b><span>' + 'HDMI ' + i.n + '</span></button>').join('');
+ return questionCard() + '<div class="grid"><div><h2>Now on screen</h2><div class="card"><div class="lbl">Showing</div><div class="big" style="font-size:40px">' + esc(frontLabel()) + '</div><div style="margin-top:14px">' + nowChips() + '</div></div>' +
+  '<h2 style="margin-top:26px">Volume</h2><div class="card"><div class="slider"><button class="btn" data-a="key" data-k="XF86AudioMute">' + svg('mute') + '</button><input type="range" min="0" max="100" value="' + S.audio.volume + '" id="volr"><b>' + S.audio.volume + '</b></div></div>' + sleepCard() + '</div>' +
   '<div><h2>Quick actions</h2><div class="grid3" style="grid-template-columns:repeat(2,1fr)">' +
-  tile('home', 'Home', 'Dashboard', 'act:home') + tile('firetv', 'Fire TV', 'Watch', 'act:source:2') + tile('cams', 'Cameras', 'All live', 'act:cams') + tile('bulb', 'TV Mode', S.ha.tvmode ? 'On · lights dimmed' : 'Off', 'act:tvmode', S.ha.tvmode) + tile('saver', 'Screensaver', 'Show now', 'act:saver') + '<a class="tile" href="#apps">' + svg('apps') + '<b>Apps</b><span>Open on the TV</span></a>' +
+  tile('home', 'Home', 'Dashboard', 'act:home') + tile('firetv', 'Fire TV', 'Watch', 'act:source:2') + tile('cams', 'Cameras', 'All live', 'act:cams') + tile('bulb', 'TV Mode', S.ha.tvmode ? 'On · lights dimmed' : 'Off', 'act:tvmode', S.ha.tvmode) + tile('saver', 'Screensaver', 'Show now', 'act:saver') + tile('bulb', 'Quick controls', S.panel ? 'Open on TV' : 'Lights & AC on TV', 'act:panel', S.panel) + tile('bell', 'Doorbell', 'Test the popup', 'act:doorbell_test') + '<a class="tile" href="#apps">' + svg('apps') + '<b>Apps</b><span>Open on the TV</span></a>' +
   '</div></div></div><div class="sec"></div><h2>Inputs</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' + ins + '</div>';
 };
 function tile(ic, t, s, a, sel) { const p = a.split(':'); return '<button class="tile' + (sel ? ' sel' : '') + '" data-a="' + p[1] + '"' + (p[2] ? ' data-n="' + p[2] + '"' : '') + '>' + svg(ic) + '<b>' + esc(t) + '</b><span>' + esc(s) + '</span></button>'; }
@@ -293,11 +303,12 @@ P.metrics = () => {
   rowBar('Processor', tv.cores + ' cores · ' + Math.round(tv.mhz / 1000 * 10) / 10 + ' GHz', Math.min(100, tv.load[0] / 40 * 100), tv.load[0].toFixed(1) + '<small> load</small>', tv.load[0] > 36 ? 'w' : '') +
   rowBar('Memory', mb(memUsed) + ' / ' + mb(tv.mem.total) + ' MB', pct(memUsed, tv.mem.total), pct(memUsed, tv.mem.total) + '<small> %</small>') +
   rowBar('Swap', mb(swUsed) + ' / ' + mb(tv.swap.total) + ' MB zram', pct(swUsed, tv.swap.total), pct(swUsed, tv.swap.total) + '<small> %</small>', 'g') +
+  (tv.temp ? rowBar('SoC temperature', 'hottest sensor', Math.min(100, tv.temp), tv.temp + '<small> °C</small>', tv.temp > 80 ? 'w' : 'g') : '') +
   rowBar('Quiet Home', 'pid ' + S.qh.pid + ' · up ' + fmtUp(S.qh.uptime), pct(S.qh.rss, 400), S.qh.rss + '<small> MB</small>', 'g');
  const stor = '<h2>Storage</h2><div class="lbl">App space</div><div class="big">' + (tv.disk.size - tv.disk.used).toFixed(1) + '<small>GB free</small></div><div class="meta" style="margin:8px 0 16px">' + pct(tv.disk.used, tv.disk.size) + ' % of ' + tv.disk.size + ' GB used</div><div class="bar g"><i style="width:' + pct(tv.disk.used, tv.disk.size) + '%"></i></div>';
  const conn = '<h2>Connections</h2><div class="lbl">Wi-Fi signal</div><div class="big">' + tv.wifi.dbm + '<small>dBm</small></div><div class="kv" style="margin-top:16px"><span>Network</span><span>' + esc(tv.wifi.ssid) + '</span><span>IP</span><span>' + esc(tv.ip) + '</span><span>Quality</span><span class="' + (tv.wifi.quality > 50 ? 'ok' : 'warn') + '">' + (tv.wifi.quality > 50 ? 'Good' : 'Weak') + '</span><span>Home Assistant</span><span class="' + (S.ha.connected ? 'ok' : 'warn') + '">' + (S.ha.connected ? '● Connected' : '● Offline') + '</span></div>';
  const info = '<h2>System info</h2><div class="kv"><span>Model</span><span>' + esc(tv.model) + '</span><span>Firmware</span><span>' + esc(tv.fw) + '</span><span>Tizen</span><span>' + esc(tv.tizen) + '</span><span>Up since</span><span>' + fmtUp(tv.uptime) + '</span><span>Quiet Home</span><span>' + esc(S.qh.version) + '</span><span>Firmware updates</span><span class="' + (tv.firmware_lock ? 'ok' : 'warn') + '">' + (tv.firmware_lock ? 'Blocked' : 'Allowed') + '</span></div>';
- if (t === 'Performance') return '<div class="grid"><div>' + perf + '</div><div><h2>Load, last minutes</h2>' + spark(hist.load, 50) + '<h2 style="margin-top:24px">Memory used</h2>' + spark(hist.mem, 100) + '</div></div>';
+ if (t === 'Performance') return '<div class="grid"><div>' + perf + '<h2 style="margin-top:24px">Apps in memory</h2><div class="kv">' + ((tv.running || []).length ? tv.running.map(r => '<span>' + esc(r.name) + '</span><span>' + r.mb + ' MB</span>').join('') : '<span>None</span><span></span>') + '</div></div><div><h2>Load, last minutes</h2>' + spark(hist.load, 50) + '<h2 style="margin-top:24px">Memory used</h2>' + spark(hist.mem, 100) + '</div></div>';
  if (t === 'Storage') return '<div class="grid"><div>' + stor + '</div></div>';
  if (t === 'Connections') return '<div class="grid"><div>' + conn + '</div></div>';
  if (t === 'System info') return '<div class="grid"><div>' + info + '</div></div>';
@@ -310,12 +321,14 @@ P.appear = () => '<div class="grid"><div><h2>Wallpaper</h2><div class="grid3" st
 P.home = () => '<div class="grid"><div><h2>Happening now</h2><div class="card">' + nowChips() + '</div><h2 style="margin-top:26px">Cards</h2><div class="btns">' + ['Energy', 'Orders', 'Diesel'].map(c => '<span class="chip">' + svg('grid') + c + '</span>').join('') + '</div><h2 style="margin-top:26px">Dock</h2><div class="btns">' + ['Fire TV', 'Cameras', 'TV Mode', 'Apps'].map(c => '<span class="chip">' + svg('dot') + c + '</span>').join('') + '</div></div>' +
  '<div><h2>Dashboard data</h2><div class="kv"><span>Source</span><span>Home Assistant template</span><span>Last update</span><span>' + S.ha.dash_age + ' s ago</span><span>Refresh</span><span>every 20 s</span></div><div class="btns" style="margin-top:18px"><button class="btn" data-a="reload">' + svg('refresh') + 'Reload dashboard</button><button class="btn" data-a="home">' + svg('home') + 'Show on TV</button></div></div></div>';
 
-P.inputs = () => '<h2>Inputs</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">' + (S.inputs || []).map(i => '<button class="tile' + (S.source === 'hdmi' + i.n ? ' sel' : '') + '" data-a="source" data-n="' + i.n + '">' + svg(i.hdmi ? 'firetv' : 'tv') + '<b>' + esc(i.name) + '</b><span>' + 'HDMI ' + i.n + '</span></button>').join('') + '</div>' +
+P.inputs = () => '<h2>Inputs</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">' + visIns().map(i => '<button class="tile' + (S.source === 'hdmi' + i.n ? ' sel' : '') + '" data-a="source" data-n="' + i.n + '">' + svg(i.hdmi ? 'firetv' : 'tv') + '<b>' + esc(i.name) + '</b><span>' + 'HDMI ' + i.n + '</span></button>').join('') + '</div>' +
+ '<div class="sec"></div><h2>Names</h2><div class="card" style="max-width:640px">' + (S.inputs || []).map(i => '<div class="toggle"><div style="flex:1"><input class="inp" id="inn' + i.n + '" value="' + esc(i.name) + '" placeholder="' + esc(i.orig || ('HDMI ' + i.n)) + '" maxlength="24"><p>HDMI ' + i.n + (i.orig && i.orig !== i.name ? ' · TV name ' + esc(i.orig) : '') + '</p></div><label class="meta" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="inh' + i.n + '"' + (i.hidden ? ' checked' : '') + '>Hide</label><button class="btn" data-a="inputsave" data-n="' + i.n + '">Save</button></div>').join('') + '</div>' +
  '<div class="sec"></div><h2>Behaviour</h2><div class="card" style="max-width:640px"><div class="toggle"><div>Fire TV remote switches input<p>A key on the Fire TV remote jumps from Quiet Home to HDMI 2</p></div><span class="sw on"></span></div><div class="toggle"><div>Home key returns to Quiet Home<p>Warm return, no restart</p></div><span class="sw on"></span></div><div class="toggle"><div>Start on Quiet Home<p>After power on the dashboard is shown</p></div><span class="sw on"></span></div></div>';
 
 P.remote = () => '<div class="grid"><div><h2>Remote</h2><div class="card">' + remoteHtml() + '</div></div><div><h2>Tips</h2><div class="kv"><span>Phone</span><span>Add this page to your Home Screen for a remote app</span><span>Keys</span><span>Sent to the TV as real remote keys</span><span>Fire TV</span><span>Use the Fire TV remote for apps on the stick</span></div></div></div>';
 
-P.saver = () => '<div class="grid"><div><h2>Screensaver</h2><div class="card"><div class="lbl">Starts after</div><div class="big">' + S.saver.after + '<small>min idle</small></div><div class="btns" style="margin-top:18px"><button class="btn" data-a="saver">' + svg('saver') + 'Show now</button></div></div></div><div><h2>Shows</h2><div class="btns">' + S.saver.values.map(v => '<span class="chip">' + svg('dot') + esc(v) + '</span>').join('') + '</div><h2 style="margin-top:22px">Extra line</h2><div class="btns">' + S.saver.extra.map(v => '<span class="chip">' + svg('sun') + esc(v) + '</span>').join('') + '</div></div></div>';
+P.saver = () => '<div class="grid"><div><h2>Screensaver</h2><div class="card"><div class="lbl">Starts after</div><div class="big">' + S.saver.after + '<small>min idle</small></div><div class="btns" style="margin-top:18px"><button class="btn" data-a="saver">' + svg('saver') + 'Show now</button></div></div></div><div><h2>Shows</h2><div class="btns">' + S.saver.values.map(v => '<span class="chip">' + svg('dot') + esc(v) + '</span>').join('') + '</div><h2 style="margin-top:22px">Extra line</h2><div class="btns">' + S.saver.extra.map(v => '<span class="chip">' + svg('sun') + esc(v) + '</span>').join('') + '</div></div></div>' +
+ '<div class="sec"></div><h2>Photos</h2><p class="meta">' + ((S.photos || []).length ? (S.photos.length + ' photos, a new one every minute instead of the time-of-day picture.') : 'Upload photos and the screensaver shows them instead of the time-of-day picture.') + '</p><div class="btns" style="margin:12px 0 16px"><label class="btn">' + svg('plus') + 'Add photos<input type="file" id="photoup" accept="image/*" multiple style="display:none"></label></div><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' + (S.photos || []).map(f => '<div class="tile" style="padding:0;overflow:hidden;position:relative"><img src="/api/qh/web/photo?f=' + encodeURIComponent(f) + '&key=' + encodeURIComponent(KEY) + '" style="width:100%;height:100px;object-fit:cover;display:block" loading="lazy"><button class="btn danger" style="margin:8px" data-a="photo_delete" data-f="' + esc(f) + '" data-confirm="Delete this photo?">Delete</button></div>').join('') + '</div>';
 
 P.apps = () => { if (!apps) { api('apps').then(r => { apps = r.apps || []; render(); }).catch(() => {}); return '<p class="meta">Loading apps…</p>'; }
  return '<h2>Apps on the TV</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">' + apps.map(a => '<button class="tile" data-a="launch" data-id="' + esc(a.id) + '">' + (a.icon && !DEMO ? '<img src="/api/qh/web/icon?id=' + encodeURIComponent(a.id) + '&key=' + encodeURIComponent(KEY) + '" style="width:44px;height:44px;border-radius:10px;object-fit:contain" alt="">' : svg('apps')) + '<b>' + esc(a.name) + '</b><span>Open on the TV</span></button>').join('') + '</div>'; };
@@ -328,8 +341,8 @@ P.privacy = () => { const pv = S.privacy || {}, ch = pv.checks; const pill = (on
 
 P.system = () => '<div class="grid"><div><h2>System</h2><div class="kv"><span>Model</span><span>' + esc(S.tv.model) + '</span><span>Firmware</span><span>' + esc(S.tv.fw) + '</span><span>Root</span><span class="' + (S.tv.root ? 'ok' : 'warn') + '">' + (S.tv.root ? 'Active' : 'Missing') + '</span><span>Updates</span><span class="ok">Blocked</span><span>Up since</span><span>' + fmtUp(S.tv.uptime) + '</span></div></div><div><h2>Actions</h2><div class="btns"><button class="btn" data-a="restart">' + svg('refresh') + 'Restart Quiet Home</button><button class="btn danger" data-a="poweroff" data-confirm="Turn the TV off?">' + svg('power') + 'Turn TV off</button></div></div></div>';
 
-P.ha = () => '<div class="grid"><div><h2>Home Assistant</h2><div class="card"><div class="lbl">Connection</div><div class="big" style="font-size:40px"><span class="' + (S.ha.connected ? 'ok' : 'warn') + '">●</span> ' + (S.ha.connected ? 'Connected' : 'Offline') + '</div><div class="kv" style="margin-top:16px"><span>Server</span><span>' + esc(S.ha.host) + '</span><span>Events</span><span>' + (S.ha.events ? 'Live' : 'Polling') + '</span><span>Last popup</span><span>' + esc(S.ha.notify || '–') + '</span><span>TV Mode</span><span>' + (S.ha.tvmode ? 'On' : 'Off') + '</span></div></div></div>' +
- '<div><h2>Test</h2><div class="btns"><button class="btn" data-a="notify">' + svg('bell') + 'Send test popup</button><button class="btn" data-a="tvmode">' + svg('bulb') + 'Toggle TV Mode</button><button class="btn" data-a="reload">' + svg('refresh') + 'Reload data</button></div></div></div>';
+P.ha = () => '<div class="grid"><div><h2>Home Assistant</h2><div class="card"><div class="lbl">Connection</div><div class="big" style="font-size:40px"><span class="' + (S.ha.connected ? 'ok' : 'warn') + '">●</span> ' + (S.ha.connected ? 'Connected' : 'Offline') + '</div><div class="kv" style="margin-top:16px"><span>Server</span><span>' + esc(S.ha.host) + '</span><span>Events</span><span>' + (S.ha.events ? 'Live' : 'Polling') + '</span><span>Last popup</span><span>' + esc(S.ha.notify || '–') + '</span><span>Last answer</span><span>' + esc(S.last_answer || '–') + '</span><span>TV Mode</span><span>' + (S.ha.tvmode ? 'On' : 'Off') + '</span></div></div></div>' +
+ '<div><h2>Test</h2><div class="btns"><button class="btn" data-a="notify">' + svg('bell') + 'Send test popup</button><button class="btn" data-a="question_test">' + svg('bell') + 'Test question</button><button class="btn" data-a="doorbell_test">' + svg('bell') + 'Test doorbell</button><button class="btn" data-a="panel">' + svg('bulb') + 'Quick controls</button><button class="btn" data-a="tvmode">' + svg('bulb') + 'Toggle TV Mode</button><button class="btn" data-a="reload">' + svg('refresh') + 'Reload data</button></div></div></div>';
 
 P.cams = () => '<h2>Cameras</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">' + (S.cams || []).map((c, i) => '<button class="tile" data-a="cams" data-n="' + i + '">' + svg('cams') + '<b>' + esc(c.label) + '</b><span>Show on TV</span></button>').join('') + '</div><div class="btns" style="margin-top:18px"><button class="btn" data-a="cams">' + svg('grid') + 'All cameras on TV</button></div>';
 
@@ -382,9 +395,25 @@ document.addEventListener('click', e => {
  if (a === 'vol') { openRemote(); return; }
  if (a === 'logrefresh') { logLines = []; render(); return; }
  if (a === 'shot') { toast('Taking screenshot…'); fetch('/api/qh/web/shot?t=' + Date.now(), { headers: { 'X-QH-Key': KEY } }).then(r => r.ok ? r.blob() : null).then(b => { if (b) { shotUrl = URL.createObjectURL(b); render(); } else toast('No screenshot'); }).catch(() => toast('No screenshot')); return; }
- const extra = {}; if (t.dataset.n != null) extra.n = +t.dataset.n; if (t.dataset.id) extra.id = t.dataset.id;
- const msgs = { home: 'Quiet Home on TV', source: 'Input switched', cams: 'Cameras on TV', tvmode: 'TV Mode toggled', saver: 'Screensaver on', screenoff: 'Screen off', notify: 'Popup sent', reload: 'Reloaded', restart: 'Restarting…', launch: 'App started', poweroff: 'TV off' };
+ if (a === 'inputsave') { const n = t.dataset.n; act('input', { n: +n, name: (document.getElementById('inn' + n) || {}).value || '', hidden: !!(document.getElementById('inh' + n) || {}).checked }, 'Saved'); return; }
+ const extra = {}; if (t.dataset.n != null) extra.n = +t.dataset.n; if (t.dataset.id) extra.id = t.dataset.id; if (t.dataset.m != null) extra.m = +t.dataset.m; if (t.dataset.v != null) extra.v = t.dataset.v; if (t.dataset.f != null) extra.f = t.dataset.f;
+ const msgs = { sleep: 'Sleep timer set', answer: 'Answered', panel: 'Quick controls on TV', doorbell_test: 'Doorbell popup sent', question_test: 'Question sent', photo_delete: 'Photo deleted', home: 'Quiet Home on TV', source: 'Input switched', cams: 'Cameras on TV', tvmode: 'TV Mode toggled', saver: 'Screensaver on', screenoff: 'Screen off', notify: 'Popup sent', reload: 'Reloaded', restart: 'Restarting…', launch: 'App started', poweroff: 'TV off' };
  act(a, extra, msgs[a]);
+});
+document.addEventListener('change', async e => {
+ if (e.target.id !== 'photoup') return;
+ const files = [...e.target.files]; let ok = 0;
+ for (const f of files) {
+  try {
+   toast('Uploading ' + (ok + 1) + ' / ' + files.length + '…');
+   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(f); });
+   const sc = Math.min(1, 1920 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+   c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+   const r = await api('photo', { data: c.toDataURL('image/jpeg', 0.85) });
+   if (r && r.ok) ok++; else toast((r && r.error) || 'Upload failed');
+  } catch (err) { toast('Could not read ' + f.name); }
+ }
+ toast(ok + ' photo' + (ok === 1 ? '' : 's') + ' added'); e.target.value = ''; load();
 });
 window.addEventListener('hashchange', () => { page = (location.hash || '#control').slice(1); drawer = false; render(); window.scrollTo(0, 0); });
 
@@ -394,7 +423,7 @@ async function load() {
   S = r; hist.load.push(S.tv.load[0]); hist.mem.push(pct(S.tv.mem.total - S.tv.mem.avail, S.tv.mem.total));
   if (hist.load.length > 60) { hist.load.shift(); hist.mem.shift(); }
   if (DEMO && hist.load.length < 40) { for (let i = 0; i < 40; i++) { hist.load.unshift(28 + Math.random() * 8); hist.mem.unshift(60 + Math.random() * 10); } }
-  render();
+  if (!(document.activeElement && document.activeElement.classList.contains('inp'))) render();
  } catch (e) { if (e.message !== 'key' && !S) { document.getElementById('root').innerHTML = '<div class="login"><p class="meta">TV not reachable. Is it on and in the same network?</p></div>'; } }
 }
 render(); load(); setInterval(() => { if (!document.hidden && (KEY || DEMO)) load(); }, 5000);

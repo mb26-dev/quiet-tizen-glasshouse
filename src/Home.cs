@@ -85,6 +85,7 @@ public sealed class QuietHome : NUIApplication
     try{if(NativeCapabilities.GetItemValue("brightness",out var bn,out var bv))WebAdmin.Brightness=bv;WebAdmin.BrMin=brightnessMin;WebAdmin.BrMax=brightnessMax;}catch{}
    }
    while(WebAdmin.Queue.TryDequeue(out var o))WebAct(o);
+   WebAdmin.SleepTick();
   }catch(Exception ex){DebugLog.Warn("Web","pump failed",ex);}
  }
  static int WebInt(Dictionary<string,object> o,string k,int d){try{return o.TryGetValue(k,out var v)&&v!=null?(int)Math.Round(Convert.ToDouble(v,CultureInfo.InvariantCulture)):d;}catch{return d;}}
@@ -103,6 +104,12 @@ public sealed class QuietHome : NUIApplication
    case "tvmode": GlasshouseHa.Act(new Dictionary<string,object>{["id"]="script.tv_mode_toggle",["action"]="toggle"}); break;
    case "notify": TvNotify.Pending="{\"title\":\"Quiet Home\",\"message\":\"Test from the phone page\",\"timeout\":8}"; WebAdmin.LastNotify="Test · "+DateTime.Now.ToString("HH:mm"); break;
    case "reload": web?.Eval("location.reload()"); break;
+   case "sleep": WebAdmin.SetSleep(WebInt(o,"m",0)); break;
+   case "answer": TvNotify.WebAnswer=o.TryGetValue("v",out var av)?Convert.ToString(av):"dismissed"; break;
+   case "panel": if(TvNotify.PanelOpen)tvNotify?.HidePanel(); else TvNotify.Pending="{\"type\":\"panel\"}"; break;
+   case "doorbell_test": TvNotify.Pending="{\"type\":\"doorbell\",\"title\":\"Doorbell\",\"message\":\"Test from the phone page\",\"duration\":20}"; break;
+   case "question_test": TvNotify.Pending="{\"type\":\"question\",\"id\":\"test\",\"title\":\"Quiet Home\",\"message\":\"Test question - answer with the remote or on the phone\",\"actions\":[{\"id\":\"yes\",\"title\":\"Yes\"},{\"id\":\"no\",\"title\":\"No\"}],\"timeout\":60}"; break;
+   case "photo_delete": WebAdmin.PhotoDelete(o.TryGetValue("f",out var pf)?Convert.ToString(pf):""); break;
    case "poweroff": WebAdmin.Key("XF86PowerOff"); break;
    case "restart": {
     try{var p=new System.Diagnostics.Process();p.StartInfo.FileName="/bin/sh";p.StartInfo.Arguments="-c \"sleep 3; app_launcher -s com.samsung.tv.weather-viewer\"";p.StartInfo.UseShellExecute=false;p.StartInfo.CreateNoWindow=true;p.Start();}catch{}
@@ -122,12 +129,14 @@ public sealed class QuietHome : NUIApplication
      case "/api/qh/web/state": return WebAdmin.State();
      case "/api/qh/web/log": return WebAdmin.Log();
      case "/api/qh/web/apps": return WebAdmin.Apps();
+     case "/api/qh/web/photo": return WebAdmin.PhotoSave(body);
      case "/api/qh/web/act": {
       var o=GlasshouseBackend.ParseObject(body);
       if(o==null||!o.ContainsKey("a"))return "{\"ok\":false,\"error\":\"no action\"}";
       string a=Convert.ToString(o["a"]);
       if(a=="key"){string err=WebAdmin.Key(o.TryGetValue("k",out var kk)?Convert.ToString(kk):"");return err==null?"{\"ok\":true}":"{\"ok\":false,\"error\":\""+err+"\"}";}
       if(a=="launch")return WebAdmin.Launch(o.TryGetValue("id",out var li)?Convert.ToString(li):"");
+      if(a=="input")return WebAdmin.InputSet(o);
       WebAdmin.Queue.Enqueue(o);return "{\"ok\":true}";
      }
     }
@@ -137,6 +146,7 @@ public sealed class QuietHome : NUIApplication
    WebAdmin.WallDir=Root.TrimEnd('/');
    LanApi.BinHandler=(path,query)=>{
     if(path=="/api/qh/web/icon"){string ic="";foreach(var part in (query??"").TrimStart('?').Split('&'))if(part.StartsWith("id="))ic=Uri.UnescapeDataString(part.Substring(3));return WebAdmin.Icon(ic);}
+    if(path=="/api/qh/web/photo"&&(query??"").Contains("f=")){string pf="";foreach(var part in (query??"").TrimStart('?').Split('&'))if(part.StartsWith("f="))pf=Uri.UnescapeDataString(part.Substring(2));return WebAdmin.Photo(pf);}
     if(path=="/api/qh/web/wallpaper"){string sl="";foreach(var part in (query??"").TrimStart('?').Split('&'))if(part.StartsWith("slot="))sl=Uri.UnescapeDataString(part.Substring(5));return WebAdmin.Wallpaper(sl);}
     return null;
    };

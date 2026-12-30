@@ -22,6 +22,12 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 - **TV Mode.** One button dims the living room down to the TV lights, a second press brings the lights back the way they were (an HA script, example included).
 - **Cameras.** A camera page with live MJPEG tiles and a full screen view, through HA's WebRTC Camera integration or go2rtc.
 - **Phone web page.** Open `http://<tv-ip>:8140` on your phone: control (inputs, volume, TV Mode, screensaver, cameras), a full remote, metrics (load, memory, swap, storage, Wi-Fi), apps, picture, Home Assistant status, the log, and a Privacy page that reads Samsung's own consent settings (Viewing Information, Interest-Based Ads) and checks whether Samsung ad servers, ACR viewing data and the advertising ID are blocked by your DNS (AdGuard, Pi-hole, router). Protected with the LAN key, add it to your Home Screen for an app-like remote.
+- **Doorbell camera.** A live camera picture pops up over whatever is on screen, also over HDMI and apps (a go2rtc stream or a Home Assistant camera).
+- **Questions with answers.** Home Assistant asks on the TV ("Laundry done, light in the bathroom?"), you answer with OK on the remote or on the phone page, and Home Assistant gets the event `quiet_home_answer`.
+- **Quick controls.** Lights and air conditioning from `quick_controls` as an overlay over any picture, toggled with the remote.
+- **Sleep timer.** 30 to 120 minutes from the phone page or Home Assistant; a minute before, the TV warns you.
+- **Photo screensaver.** Upload photos on the phone page and the screensaver shows a new one every minute instead of the time-of-day picture.
+- **Inputs.** Rename or hide HDMI inputs on the phone page; chip temperature and apps in memory under Metrics.
 - **Fast Home key.** When the TV wakes from standby or you press Home, the running launcher is brought back to the front instead of starting a second copy, so there is no flash of the old screen.
 - **Glasshouse UI on Tizen.** The original `home.html` runs in the TV's own WebView (Chromium 85). A small C# backend inside the Quiet Tizen launcher serves it on `127.0.0.1` and answers the API calls Glasshouse expects (apps, inputs, layout, weather).
 - **Home Assistant row.** Lights, fans and switches as tiles. OK toggles, hold OK opens the card, CH up/down dims or changes speed.
@@ -83,6 +89,8 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 | `dash_template` | Jinja template that renders the dashboard data as one JSON object. Empty = no dashboard, Glasshouse home only |
 | `controls` | Extra entities the dashboard may switch, e.g. `script.tv_mode_toggle` |
 | `tv_remote` | HA remote entity of the TV (Samsung Smart TV integration). The phone page sends remote keys through it |
+| `quick_controls` | Entities for the quick controls overlay, optionally with an own label: `"light.living_room|Ceiling"` (up to 8) |
+| `doorbell_camera` | go2rtc stream or `camera.` entity the doorbell popup shows when the event brings none |
 | `fuel_history` | Entity with long-term statistics for the 30 day fuel price line (optional) |
 | `cameras` | Camera page: `label`, `tile` (small stream) and `full` (full screen stream), go2rtc stream names |
 | `go2rtc_url` | Optional, go2rtc address if the TV may reach it directly. Empty = through HA's WebRTC Camera integration |

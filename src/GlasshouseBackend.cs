@@ -59,6 +59,8 @@ public sealed class GlasshouseBackend
                 case "/api/home/open": return Ok(Open(body));
                 case "/api/home/switcher": return Ok(Switcher());
                 case "/api/home/icon": return Icon(q.TryGetValue("id", out var id) ? id : "");
+                case "/api/home/photos": return Ok(new Dictionary<string, object> { ["ok"] = true, ["photos"] = WebAdmin.Photos() });
+                case "/api/home/photo": { var ph = WebAdmin.Photo(q.TryGetValue("f", out var pf) ? pf : ""); return ph; }
                 case "/api/home/wallpaper": return Wallpaper(q.TryGetValue("slot", out var slot) ? slot : "night");
                 case "/api/qh/notify": TvNotify.Pending = string.IsNullOrWhiteSpace(body) ? "{}" : body; return Ok(new Dictionary<string, object> { ["ok"] = true });
                 case "/api/qh/raise": Raise?.Invoke(); return Ok(new Dictionary<string, object> { ["ok"] = true });

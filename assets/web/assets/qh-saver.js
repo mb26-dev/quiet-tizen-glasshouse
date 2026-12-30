@@ -60,10 +60,23 @@
   // The same time-of-day picture Glasshouse Home uses, darker, slowly drifting.
   var bgSlot = '', bgFlip = false;
   function slotOf(h) { return h < 6 ? 'night' : h < 11 ? 'morning' : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'night'; }
+  // Photos uploaded on the phone page replace the time-of-day picture: a new one every minute.
+  var photos = [], photosAt = 0, photoIx = -1;
+  function loadPhotos() {
+    photosAt = Date.now();
+    fetch('/api/home/photos').then(function (r) { return r.json(); }).then(function (j) { photos = (j && j.photos) || []; }).catch(function () {});
+  }
   function updateBg(d, night) {
     var bg = root.querySelector('.bg'), slot = slotOf(d.getHours());
-    if (slot !== bgSlot) { bgSlot = slot; bg.style.backgroundImage = 'url(/api/home/wallpaper?slot=' + slot + '&v=saver)'; }
-    bg.style.opacity = night ? '0.28' : '0.42';
+    if (Date.now() - photosAt > 600000) loadPhotos();
+    if (photos.length) {
+      photoIx = (photoIx + 1) % photos.length; bgSlot = '';
+      bg.style.backgroundImage = 'url(/api/home/photo?f=' + encodeURIComponent(photos[photoIx]) + ')';
+      bg.style.opacity = night ? '0.34' : '0.62';
+    } else {
+      if (slot !== bgSlot) { bgSlot = slot; bg.style.backgroundImage = 'url(/api/home/wallpaper?slot=' + slot + '&v=saver)'; }
+      bg.style.opacity = night ? '0.28' : '0.42';
+    }
     bgFlip = !bgFlip;
     bg.style.transform = bgFlip ? 'scale(1.04) translate(-1%, -0.5%)' : 'scale(1.0) translate(0, 0)';
   }

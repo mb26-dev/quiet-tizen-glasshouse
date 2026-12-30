@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Threading;
@@ -170,6 +171,162 @@ public static class WebAdmin
     public static volatile int Volume = -1; public static volatile bool Paused, Saver;
     public static volatile int LastSource = 2; public static volatile string Brightness = ""; public static double BrMin = 0, BrMax = 50;
     public static volatile string LastNotify = "";
+    public static volatile string LastAnswer = "";
+
+    // ---- sleep timer: the TV goes off through Home Assistant's Samsung remote (the app may not send keys)
+    public static DateTime? SleepAt; static bool sleepWarned;
+    public static void SetSleep(int minutes)
+    {
+        if (minutes <= 0) { SleepAt = null; DebugLog.Info("Web", "sleep timer off"); return; }
+        SleepAt = DateTime.UtcNow.AddMinutes(Math.Min(minutes, 600)); sleepWarned = false;
+        DebugLog.Info("Web", "sleep timer " + minutes + " min");
+        TvNotify.Pending = JsonSerializer.Serialize(new Dictionary<string, object> { ["title"] = "Sleep timer", ["message"] = "TV turns off in " + minutes + " min", ["timeout"] = 6, ["color"] = "indigo" });
+    }
+    public static int SleepLeft => SleepAt.HasValue ? Math.Max(0, (int)Math.Ceiling((SleepAt.Value - DateTime.UtcNow).TotalMinutes)) : 0;
+    public static void SleepTick()
+    {
+        if (!SleepAt.HasValue) return;
+        var left = SleepAt.Value - DateTime.UtcNow;
+        if (!sleepWarned && left.TotalSeconds <= 60)
+        {
+            sleepWarned = true;
+            TvNotify.Pending = "{\"title\":\"Sleep timer\",\"message\":\"TV turns off in 1 minute\",\"timeout\":10,\"color\":\"indigo\"}";
+        }
+        if (left.TotalSeconds <= 0) { SleepAt = null; DebugLog.Info("Web", "sleep timer: power off"); Key("XF86PowerOff"); }
+    }
+
+    // ---- photos for the screensaver, uploaded from the phone page
+    public const string PhotoDir = "/opt/usr/home/owner/data/qh-photos";
+    public static List<string> Photos()
+    {
+        try { if (System.IO.Directory.Exists(PhotoDir)) return System.IO.Directory.GetFiles(PhotoDir, "*.jpg").Select(System.IO.Path.GetFileName).OrderBy(x => x).ToList(); } catch { }
+        return new List<string>();
+    }
+    static string SafeName(string n) => n != null && System.Text.RegularExpressions.Regex.IsMatch(n, "^p[0-9]{8,20}\\.jpg$") ? n : null;
+    public static string PhotoSave(string body)
+    {
+        try
+        {
+            var o = GlasshouseBackend.ParseObject(body);
+            string data = o != null && o.TryGetValue("data", out var d) ? Convert.ToString(d) : "";
+            int comma = data.IndexOf(','); if (comma >= 0) data = data.Substring(comma + 1);
+            var bytes = Convert.FromBase64String(data);
+            if (bytes.Length < 1000 || bytes.Length > 4_000_000 || bytes[0] != 0xFF || bytes[1] != 0xD8) return "{\"ok\":false,\"error\":\"JPEG up to 4 MB only\"}";
+            if (Photos().Count >= 200) return "{\"ok\":false,\"error\":\"200 photos at most\"}";
+            System.IO.Directory.CreateDirectory(PhotoDir);
+            string name = "p" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff") + ".jpg";
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(PhotoDir, name), bytes);
+            DebugLog.Info("Web", "photo saved " + name + " (" + bytes.Length / 1024 + " KB)");
+            return "{\"ok\":true,\"name\":\"" + name + "\"}";
+        }
+        catch (Exception ex) { DebugLog.Warn("Web", "photo upload failed", ex); return "{\"ok\":false,\"error\":\"upload failed\"}"; }
+    }
+    public static string PhotoDelete(string name)
+    {
+        var n = SafeName(name); if (n == null) return "{\"ok\":false,\"error\":\"bad name\"}";
+        try { System.IO.File.Delete(System.IO.Path.Combine(PhotoDir, n)); } catch { }
+        return "{\"ok\":true}";
+    }
+    public static (int, string, byte[]) Photo(string name)
+    {
+        var n = SafeName(name); string f = n == null ? null : System.IO.Path.Combine(PhotoDir, n);
+        return f != null && System.IO.File.Exists(f) ? (200, "image/jpeg", System.IO.File.ReadAllBytes(f)) : (404, "text/plain", new byte[0]);
+    }
+
+    // ---- inputs: own names and hidden inputs, kept on the TV
+    const string InputsFile = "/opt/usr/home/owner/data/qh-inputs.json";
+    static Dictionary<string, Dictionary<string, object>> inputOv;
+    static Dictionary<string, Dictionary<string, object>> InputOv()
+    {
+        if (inputOv != null) return inputOv;
+        inputOv = new Dictionary<string, Dictionary<string, object>>();
+        try
+        {
+            if (System.IO.File.Exists(InputsFile))
+                using (var doc = JsonDocument.Parse(System.IO.File.ReadAllText(InputsFile)))
+                    foreach (var p in doc.RootElement.EnumerateObject())
+                        inputOv[p.Name] = new Dictionary<string, object> { ["name"] = p.Value.TryGetProperty("name", out var nm) ? nm.GetString() : "", ["hidden"] = p.Value.TryGetProperty("hidden", out var h) && h.ValueKind == JsonValueKind.True };
+        }
+        catch (Exception ex) { DebugLog.Warn("Web", "inputs file", ex); }
+        return inputOv;
+    }
+    public static string InputSet(Dictionary<string, object> o)
+    {
+        string n = o.TryGetValue("n", out var nn) ? Convert.ToString(nn, CultureInfo.InvariantCulture) : "";
+        if (!new[] { "1", "2", "3", "4" }.Contains(n)) return "{\"ok\":false,\"error\":\"bad input\"}";
+        string name = o.TryGetValue("name", out var nm) && nm != null ? Convert.ToString(nm).Trim() : "";
+        if (name.Length > 24) name = name.Substring(0, 24);
+        bool hidden = o.TryGetValue("hidden", out var h) && h is bool hb && hb;
+        var ov = InputOv();
+        ov[n] = new Dictionary<string, object> { ["name"] = name, ["hidden"] = hidden };
+        try { System.IO.File.WriteAllText(InputsFile, JsonSerializer.Serialize(ov)); } catch (Exception ex) { DebugLog.Warn("Web", "inputs save", ex); return "{\"ok\":false,\"error\":\"save failed\"}"; }
+        return "{\"ok\":true}";
+    }
+    static List<object> ApplyInputs(List<object> raw)
+    {
+        var ov = InputOv(); var l = new List<object>();
+        foreach (var x in raw)
+            if (x is Dictionary<string, object> d)
+            {
+                var c = new Dictionary<string, object>(d);
+                string n = Convert.ToString(d["n"], CultureInfo.InvariantCulture);
+                c["orig"] = d["name"];
+                if (ov.TryGetValue(n, out var o)) { if (o["name"] is string s && s.Length > 0) c["name"] = s; c["hidden"] = o["hidden"]; } else c["hidden"] = false;
+                l.Add(c);
+            }
+        return l;
+    }
+
+    // ---- SoC temperature and apps that are in memory
+    static double SocTemp()
+    {
+        double best = 0;
+        // Samsung SoCs: the thermal sensor lives under /sys/devices/platform/*.tsensor/temperature
+        try
+        {
+            foreach (var d in System.IO.Directory.GetDirectories("/sys/devices/platform", "*tsensor*"))
+                { var m = System.Text.RegularExpressions.Regex.Match(Read(d + "/temperature"), "-?[0-9]+(\\.[0-9]+)?"); if (m.Success && double.TryParse(m.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var t0) && t0 > 0) best = Math.Max(best, t0 > 1000 ? t0 / 1000 : t0); }
+        }
+        catch { }
+        try
+        {
+            if (System.IO.Directory.Exists("/sys/class/thermal"))
+            foreach (var z in System.IO.Directory.GetDirectories("/sys/class/thermal", "thermal_zone*"))
+                if (double.TryParse(Read(z + "/temp"), NumberStyles.Float, CultureInfo.InvariantCulture, out var t)) best = Math.Max(best, t > 1000 ? t / 1000 : t);
+        }
+        catch { }
+        return Math.Round(best, 1);
+    }
+    static List<object> runCache; static DateTime runAt;
+    static List<object> Running()
+    {
+        if (runCache != null && (DateTime.UtcNow - runAt).TotalSeconds < 20) return runCache;
+        var l = new List<object>();
+        try
+        {
+            var names = new Dictionary<string, string>();
+            using (var doc = JsonDocument.Parse(Apps()))
+                foreach (var a in doc.RootElement.GetProperty("apps").EnumerateArray()) names[a.GetProperty("id").GetString()] = a.GetProperty("name").GetString();
+            var seen = new HashSet<string>();
+            foreach (var d in System.IO.Directory.GetDirectories("/proc"))
+            {
+                string pid = System.IO.Path.GetFileName(d); if (!pid.All(char.IsDigit)) continue;
+                string lbl = ""; try { lbl = System.IO.File.ReadAllText(d + "/attr/current").Trim('\0', ' ', '\n'); } catch { }
+                string cmd = ""; try { cmd = System.IO.File.ReadAllText(d + "/cmdline").Replace('\0', ' '); } catch { continue; }
+                string pkg = lbl.StartsWith("User::Pkg::") ? lbl.Substring(11) : "";
+                foreach (var kv in names)
+                    if (!seen.Contains(kv.Key) && ((pkg.Length > 0 && (kv.Key == pkg || kv.Key.StartsWith(pkg + "."))) || cmd.Contains("/apps/" + kv.Key + "/") || cmd.Contains("/apps/" + kv.Key.Split('.')[0] + "/")))
+                    {
+                        seen.Add(kv.Key);
+                        long rss = 0; try { foreach (var line in System.IO.File.ReadAllLines(d + "/status")) if (line.StartsWith("VmRSS:")) rss = long.Parse(line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)[1]) / 1024; } catch { }
+                        l.Add(new Dictionary<string, object> { ["id"] = kv.Key, ["name"] = kv.Value, ["mb"] = rss });
+                    }
+            }
+        }
+        catch (Exception ex) { DebugLog.Info("Web", "running apps: " + ex.Message); }
+        runCache = l; runAt = DateTime.UtcNow;
+        return l;
+    }
     public static string WallDir;
     static readonly DateTime started = DateTime.UtcNow;
     static readonly string build = BuildStamp();
@@ -294,7 +451,8 @@ public static class WebAdmin
         catch { }
         int hour = DateTime.Now.Hour; string slot = hour >= 5 && hour < 11 ? "morning" : hour >= 11 && hour < 17 ? "afternoon" : hour >= 17 && hour < 20 ? "evening" : "night";
         if (devCache == null) { try { Apps(); } catch { } }
-        var inputs = devCache ?? new List<object> { new Dictionary<string, object> { ["n"] = 1, ["name"] = "HDMI 1" }, new Dictionary<string, object> { ["n"] = 2, ["name"] = "HDMI 2" }, new Dictionary<string, object> { ["n"] = 3, ["name"] = "HDMI 3" }, new Dictionary<string, object> { ["n"] = 4, ["name"] = "HDMI 4" } };
+        var inputsRaw = devCache ?? new List<object> { new Dictionary<string, object> { ["n"] = 1, ["name"] = "HDMI 1" }, new Dictionary<string, object> { ["n"] = 2, ["name"] = "HDMI 2" }, new Dictionary<string, object> { ["n"] = 3, ["name"] = "HDMI 3" }, new Dictionary<string, object> { ["n"] = 4, ["name"] = "HDMI 4" } };
+        var inputs = ApplyInputs(inputsRaw);
         double.TryParse(Brightness, NumberStyles.Float, CultureInfo.InvariantCulture, out var br);
         var o = new Dictionary<string, object>
         {
@@ -309,7 +467,7 @@ public static class WebAdmin
                 ["swap"] = new Dictionary<string, object> { ["total"] = mi.TryGetValue("SwapTotal", out var st) ? st : 0, ["free"] = mi.TryGetValue("SwapFree", out var sf) ? sf : 0 },
                 ["disk"] = new Dictionary<string, object> { ["size"] = Math.Round(dsize, 1), ["used"] = Math.Round(dused, 1) },
                 ["wifi"] = new Dictionary<string, object> { ["dbm"] = dbm, ["quality"] = quality, ["ssid"] = "Wi-Fi" },
-                ["firmware_lock"] = true, ["root"] = true
+                ["firmware_lock"] = true, ["root"] = true, ["temp"] = SocTemp(), ["running"] = Running()
             },
             ["qh"] = new Dictionary<string, object> { ["version"] = build, ["pid"] = System.Diagnostics.Process.GetCurrentProcess().Id, ["paused"] = Paused, ["saver"] = Saver, ["uptime"] = (long)(DateTime.UtcNow - started).TotalSeconds, ["rss"] = Rss(), ["lan"] = LanApi.Port, ["local"] = WebHomeServer.Port },
             ["audio"] = new Dictionary<string, object> { ["volume"] = Volume < 0 ? 0 : Volume, ["mute"] = false, ["output"] = "TV speaker" },
@@ -318,9 +476,18 @@ public static class WebAdmin
             ["dash"] = new Dictionary<string, object> { ["now"] = now, ["cond"] = cond, ["temp"] = temp, ["slot"] = slot },
             ["saver"] = new Dictionary<string, object> { ["after"] = 5, ["values"] = vals, ["extra"] = SaverLines() },
             ["cams"] = cams,
+            ["sleep"] = new Dictionary<string, object> { ["on"] = SleepAt.HasValue, ["left"] = SleepLeft },
+            ["question"] = QuestionJsonObj(), ["last_answer"] = LastAnswer, ["panel"] = TvNotify.PanelOpen,
+            ["photos"] = Photos(),
             ["privacy"] = new Dictionary<string, object> { ["checks"] = privCache, ["age"] = privCache == null ? -1 : (long)(DateTime.UtcNow - privAt).TotalSeconds }
         };
         return JsonSerializer.Serialize(o);
+    }
+
+    static object QuestionJsonObj()
+    {
+        var q = TvNotify.QuestionJson; if (q == null) return null;
+        try { using (var d = JsonDocument.Parse(q)) return JsonSerializer.Deserialize<Dictionary<string, object>>(q); } catch { return null; }
     }
 
     static List<object> SaverLines()

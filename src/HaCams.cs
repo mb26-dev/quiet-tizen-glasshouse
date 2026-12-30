@@ -167,6 +167,16 @@ public static class HaCams
         }
     }
 
+    static readonly System.Net.Http.HttpClient frameClient = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+    /// <summary>One JPEG of a go2rtc stream (go2rtc /api/frame.jpeg), or null.</summary>
+    public static async Task<byte[]> FrameAsync(string stream)
+    {
+        string g2 = HomeAssistant.Config?.Go2rtcUrl;
+        if (string.IsNullOrWhiteSpace(g2) || string.IsNullOrEmpty(stream)) return null;
+        using (var r = await frameClient.GetAsync(g2.TrimEnd('/') + "/api/frame.jpeg?src=" + Uri.EscapeDataString(stream)).ConfigureAwait(false))
+            return r.IsSuccessStatusCode ? await r.Content.ReadAsByteArrayAsync().ConfigureAwait(false) : null;
+    }
+
     internal static Task SendText(ClientWebSocket ws, string text) =>
         ws.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(text)), WebSocketMessageType.Text, true, CancellationToken.None);
 
