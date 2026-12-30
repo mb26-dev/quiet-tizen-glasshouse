@@ -29,7 +29,7 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 - **Your own background.** On the phone page under Appearance: time-of-day pictures, one of your photos, your photos in rotation (a new one every 10 minutes) or black. The same photos run in the screensaver, a new one every minute.
 - **Evening dimming and screensaver delay.** A darker dashboard and screensaver from 19:00 to 06:00, and a screensaver delay of 2 to 30 minutes or off, both set on the phone page.
 - **Inputs.** Rename or hide HDMI inputs on the phone page.
-- **What the TV really reports.** Model, firmware, Wi-Fi network, chip temperature, whether a firmware update has been downloaded, and every running app and service (from the TV's app manager) under Metrics. Nothing on the phone page is a placeholder.
+- **What the TV really reports.** Model, firmware, Wi-Fi network, chip temperature, use and clock of each CPU core, whether a firmware update has been downloaded, and every running app and service (from the TV's app manager) under Metrics. Nothing on the phone page is a placeholder.
 - **Fast Home key.** When the TV wakes from standby or you press Home, the running launcher is brought back to the front instead of starting a second copy, so there is no flash of the old screen.
 - **Glasshouse UI on Tizen.** The original `home.html` runs in the TV's own WebView (Chromium 85). A small C# backend inside the Quiet Tizen launcher serves it on `127.0.0.1` and answers the API calls Glasshouse expects (apps, inputs, layout, weather).
 - **Home Assistant row.** Lights, fans and switches as tiles. OK toggles, hold OK opens the card, CH up/down dims or changes speed.

@@ -61,6 +61,12 @@ h2{font-size:11px;letter-spacing:1.8px;color:var(--sub);text-transform:uppercase
 .row .k small{display:block;letter-spacing:0;text-transform:none;color:var(--mute);font-size:12px;margin-top:2px}
 .row .v{text-align:right;font-size:20px;font-weight:300;white-space:nowrap}
 .row .v small{font-size:11px;color:var(--sub)}
+.gauges{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin:6px 0 18px}
+.gauges.small{grid-template-columns:repeat(4,1fr)}
+.gauge{background:#141417;border:1px solid #232328;border-radius:16px;padding:12px 10px 10px;text-align:center}
+.gauge svg{width:100%!important;height:auto!important;max-width:150px;display:block;margin:0 auto}
+.gauge .gt{font-size:11.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--sub);margin-top:2px}
+.gauge .gs{font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{height:3px;background:#2a2a2f;border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ok);border-radius:3px}
 .bar.g i{background:var(--gold)}.bar.w i{background:var(--warn)}
@@ -204,7 +210,7 @@ let drawer = false, S = null, page = (location.hash || '#control').slice(1), tab
 
 function demoState() {
  return { ok: true,
-  tv: { model: 'UA75BU8100KXXT', name: 'Samsung 75" BU8100', fw: 'T-KSU2EBUABC-1710.0', tizen: '6.5', ip: '192.168.1.50', uptime: 103000, load: [31.6, 31.2, 30.9], cores: 4, mhz: 1350, mem: { total: 1602412, avail: 586312 }, swap: { total: 1061792, free: 658036 }, disk: { size: 3.9, used: 2.8 }, wifi: { dbm: -50, quality: 70, ssid: 'Wi-Fi' }, update_waiting: false, root: true },
+  tv: { model: 'UA75BU8100KXXT', name: 'Samsung 75" BU8100', fw: 'T-KSU2EBUABC-1710.0', tizen: '6.5', ip: '192.168.1.50', uptime: 103000, load: [31.6, 31.2, 30.9], cores: 4, mhz: 1350, core: [{ n: 0, use: 62, mhz: 1350, online: true }, { n: 1, use: 48, mhz: 1350, online: true }, { n: 2, use: 71, mhz: 1350, online: true }, { n: 3, use: 39, mhz: 1350, online: true }], mem: { total: 1602412, avail: 586312 }, swap: { total: 1061792, free: 658036 }, disk: { size: 3.9, used: 2.8 }, wifi: { dbm: -50, quality: 70, ssid: 'Wi-Fi' }, update_waiting: false, root: true },
   qh: { version: 'Concept E · build 17', pid: 2111, paused: false, saver: false, front: 'home', uptime: 4200, rss: 133, lan: 8140, local: 8131 },
   audio: { volume: 14, mute: false, output: 'TV speaker' },
   picture: { brightness: 35, min: 0, max: 50 },
@@ -272,6 +278,15 @@ function tabsHtml(p) {
  return '<div class="tabs">' + t.map(x => '<button data-tab="' + esc(x) + '" class="' + (x === cur ? 'on' : '') + '">' + esc(x) + '</button>').join('') + '</div>';
 }
 
+// Home Assistant style gauge: half circle, green / yellow / red by severity (fractions of max)
+function gauge(title, val, max, txt, sub, sev) {
+ const L = 157.08, p = val == null ? 0 : Math.max(0, Math.min(1, val / max)), sv = sev || [0.7, 0.9];
+ const col = val == null ? '#3a3a40' : p >= sv[1] ? '#db4437' : p >= sv[0] ? '#ffa600' : '#43a047';
+ return '<div class="gauge"><svg viewBox="0 0 120 70"><path d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="#2a2a2f" stroke-width="10"/>' +
+  '<path d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="' + col + '" stroke-width="10" stroke-dasharray="' + (p * L).toFixed(1) + ' ' + L + '" style="transition:stroke-dasharray .6s"/>' +
+  '<text x="60" y="58" text-anchor="middle" font-size="19" font-weight="300" fill="#ece7df">' + txt + '</text></svg>' +
+  '<div class="gt">' + title + '</div>' + (sub ? '<div class="gs">' + sub + '</div>' : '') + '</div>';
+}
 function rowBar(k, sub, p, val, cls) { return '<div class="row"><div class="k">' + k + '<small>' + sub + '</small></div><div class="bar ' + (cls || '') + '"><i style="width:' + Math.min(100, p) + '%"></i></div><div class="v">' + val + '</div></div>'; }
 function spark(arr, max) { const a = arr.slice(-48); return '<div class="spark">' + a.map(x => '<i style="height:' + Math.max(4, Math.round(x / max * 100)) + '%"></i>').join('') + '</div>'; }
 
@@ -291,7 +306,7 @@ P.control = () => {
  return questionCard() + '<div class="grid"><div><h2>Now on screen</h2><div class="card"><div class="lbl">Showing</div><div class="big" style="font-size:40px">' + esc(frontLabel()) + '</div><div style="margin-top:14px">' + nowChips() + '</div></div>' +
   '<h2 style="margin-top:26px">Volume</h2><div class="card"><div class="slider"><button class="btn" data-a="key" data-k="XF86AudioMute">' + svg('mute') + '</button><input type="range" min="0" max="100" value="' + S.audio.volume + '" id="volr"><b>' + S.audio.volume + '</b></div></div>' + sleepCard() + '</div>' +
   '<div><h2>Quick actions</h2><div class="grid3" style="grid-template-columns:repeat(2,1fr)">' +
-  tile('home', 'Home', 'Dashboard', 'act:home') + tile('firetv', 'Fire TV', 'Watch', 'act:source:2') + tile('cams', 'Cameras', 'All live', 'act:cams') + tile('bulb', 'TV Mode', S.ha.tvmode ? 'On · lights dimmed' : 'Off', 'act:tvmode', S.ha.tvmode) + tile('saver', 'Screensaver', 'Show now', 'act:saver') + tile('bulb', 'Quick controls', S.panel ? 'Open on TV' : 'Lights & AC on TV', 'act:panel', S.panel) + tile('bell', 'Doorbell', 'Test the popup', 'act:doorbell_test') + '<a class="tile" href="#apps">' + svg('apps') + '<b>Apps</b><span>Open on the TV</span></a>' +
+  tile('home', 'Home', 'Dashboard', 'act:home') + tile('firetv', 'Fire TV', 'Watch', 'act:source:2') + tile('cams', 'Cameras', (S.cams || []).length ? S.cams.length + ' camera' + (S.cams.length === 1 ? '' : 's') : 'None set up', 'act:cams') + tile('bulb', 'TV Mode', S.ha.tvmode ? 'On · TV light only' : 'Off', 'act:tvmode', S.ha.tvmode) + tile('saver', 'Screensaver', 'Show now', 'act:saver') + tile('bulb', 'Quick controls', S.panel ? 'Open on TV' : 'Lights & AC on TV', 'act:panel', S.panel) + tile('bell', 'Doorbell', 'Test the popup', 'act:doorbell_test') + '<a class="tile" href="#apps" style="color:inherit;text-decoration:none">' + svg('apps') + '<b>Apps</b><span>Open on the TV</span></a>' +
   '</div></div></div><div class="sec"></div><h2>Inputs</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' + ins + '</div>';
 };
 function tile(ic, t, s, a, sel) { const p = a.split(':'); return '<button class="tile' + (sel ? ' sel' : '') + '" data-a="' + p[1] + '"' + (p[2] ? ' data-n="' + p[2] + '"' : '') + '>' + svg(ic) + '<b>' + esc(t) + '</b><span>' + esc(s) + '</span></button>'; }
@@ -300,13 +315,16 @@ function nowChips() { const n = (S.dash && S.dash.now) || []; return n.length ? 
 P.metrics = () => {
  const t = tab.metrics || 'Overview', tv = S.tv;
  const memUsed = tv.mem.total - tv.mem.avail, swUsed = tv.swap.total - tv.swap.free;
- const perf = '<h2>System</h2>' +
-  rowBar('Processor', tv.cores + ' cores · ' + Math.round(tv.mhz / 1000 * 10) / 10 + ' GHz', Math.min(100, tv.load[0] / 40 * 100), tv.load[0].toFixed(1) + '<small> load</small>', tv.load[0] > 36 ? 'w' : '') +
-  rowBar('Memory', mb(memUsed) + ' / ' + mb(tv.mem.total) + ' MB', pct(memUsed, tv.mem.total), pct(memUsed, tv.mem.total) + '<small> %</small>') +
-  rowBar('Swap', mb(swUsed) + ' / ' + mb(tv.swap.total) + ' MB zram', pct(swUsed, tv.swap.total), pct(swUsed, tv.swap.total) + '<small> %</small>', 'g') +
-  (tv.temp ? rowBar('SoC temperature', 'hottest sensor', Math.min(100, tv.temp), tv.temp + '<small> °C</small>', tv.temp > 80 ? 'w' : 'g') : '') +
+ const cores = (tv.core || []).filter(c => c.online && c.use != null), cpu = cores.length ? Math.round(cores.reduce((a, c) => a + c.use, 0) / cores.length) : null;
+ const ghz = m => m >= 1000 ? (m / 1000).toFixed(2) + ' GHz' : m + ' MHz';
+ const perf = '<h2>System</h2><div class="gauges">' +
+  gauge('Processor', cpu, 100, cpu == null ? '–' : cpu + '%', tv.cores + ' cores · load ' + tv.load[0].toFixed(1)) +
+  gauge('Memory', pct(memUsed, tv.mem.total), 100, pct(memUsed, tv.mem.total) + '%', mb(memUsed) + ' / ' + mb(tv.mem.total) + ' MB', [0.8, 0.92]) +
+  gauge('Swap', pct(swUsed, tv.swap.total), 100, pct(swUsed, tv.swap.total) + '%', mb(swUsed) + ' / ' + mb(tv.swap.total) + ' MB zram', [0.6, 0.85]) +
+  (tv.temp ? gauge('SoC temp', tv.temp, 110, tv.temp + '°', 'hottest sensor', [0.68, 0.8]) : '') +
+  '</div>' + ((tv.core || []).length ? '<h2>Cores</h2><div class="gauges small">' + tv.core.map(c => gauge('Core ' + c.n, c.online ? c.use : null, 100, c.online && c.use != null ? c.use + '%' : 'off', c.online ? (c.mhz ? ghz(c.mhz) : '') : 'offline')).join('') + '</div>' : '') +
   rowBar('Quiet Home', 'pid ' + S.qh.pid + ' · up ' + fmtUp(S.qh.uptime), pct(S.qh.rss, 400), S.qh.rss + '<small> MB</small>', 'g');
- const stor = '<h2>Storage</h2><div class="lbl">App space</div><div class="big">' + (tv.disk.size - tv.disk.used).toFixed(1) + '<small>GB free</small></div><div class="meta" style="margin:8px 0 16px">' + pct(tv.disk.used, tv.disk.size) + ' % of ' + tv.disk.size + ' GB used</div><div class="bar g"><i style="width:' + pct(tv.disk.used, tv.disk.size) + '%"></i></div>';
+ const stor = '<h2>Storage</h2><div class="lbl">App space</div><div class="big">' + (tv.disk.size - tv.disk.used).toFixed(1) + '<small>GB free</small></div><div class="meta" style="margin:8px 0 16px">' + pct(tv.disk.used, tv.disk.size) + ' % of ' + tv.disk.size + ' GB used</div><div class="gauges" style="max-width:220px">' + gauge('Storage', pct(tv.disk.used, tv.disk.size), 100, pct(tv.disk.used, tv.disk.size) + '%', 'of ' + tv.disk.size + ' GB', [0.8, 0.92]) + '</div>';
  const conn = '<h2>Connections</h2><div class="lbl">Wi-Fi signal</div><div class="big">' + tv.wifi.dbm + '<small>dBm</small></div><div class="kv" style="margin-top:16px"><span>Network</span><span>' + esc(tv.wifi.ssid) + '</span><span>IP</span><span>' + esc(tv.ip) + '</span><span>Quality</span><span class="' + (tv.wifi.quality > 50 ? 'ok' : 'warn') + '">' + (tv.wifi.quality > 50 ? 'Good' : 'Weak') + '</span><span>Home Assistant</span><span class="' + (S.ha.connected ? 'ok' : 'warn') + '">' + (S.ha.connected ? '● Connected' : '● Offline') + '</span></div>';
  const info = '<h2>System info</h2><div class="kv"><span>Model</span><span>' + esc(tv.model) + '</span><span>Firmware</span><span>' + esc(tv.fw) + '</span><span>Tizen</span><span>' + esc(tv.tizen) + '</span><span>Up since</span><span>' + fmtUp(tv.uptime) + '</span><span>Quiet Home</span><span>' + esc(S.qh.version) + '</span><span>Firmware update</span>' + updTxt(tv) + '</div>';
  if (t === 'Performance') return '<div class="grid"><div>' + perf + '<h2 style="margin-top:24px">Running on the TV</h2><p class="meta">Apps and system programs, largest first (memory in use).</p><div class="kv">' + ((tv.running || []).length ? tv.running.map(r => '<span>' + (r.kind === 'app' ? '<b class="gold">' + esc(r.name) + '</b>' : esc(r.name)) + (r.n > 1 ? ' <small class="meta">×' + r.n + '</small>' : '') + '</span><span>' + (r.mb != null ? r.mb + ' MB' : '<span class="meta">running</span>') + '</span>').join('') : '<span>Could not read the process list</span><span></span>') + '</div></div><div><h2>Load, last minutes</h2>' + spark(hist.load, 50) + '<h2 style="margin-top:24px">Memory used</h2>' + spark(hist.mem, 100) + '</div></div>';

@@ -474,6 +474,47 @@ public static class WebAdmin
         return d;
     }
     static string Read(string f) { try { return System.IO.File.ReadAllText(f).Trim(); } catch { return ""; } }
+    // per-core use since the last call (first call measures 300 ms), from /proc/stat, plus each core's clock
+    static Dictionary<int, long[]> corePrev;
+    static Dictionary<int, long[]> CoreTicks()
+    {
+        var r = new Dictionary<int, long[]>();
+        try
+        {
+            foreach (var line in System.IO.File.ReadAllLines("/proc/stat"))
+            {
+                if (!line.StartsWith("cpu") || line.StartsWith("cpu ")) continue;
+                var p = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (!int.TryParse(p[0].Substring(3), out var n)) continue;
+                long total = 0, idle = 0;
+                for (int i = 1; i < p.Length && i <= 8; i++) { long.TryParse(p[i], out var v); total += v; if (i == 4 || i == 5) idle += v; }
+                r[n] = new[] { total, idle };
+            }
+        }
+        catch { }
+        return r;
+    }
+    static List<object> CoreStats()
+    {
+        var l = new List<object>();
+        try
+        {
+            if (corePrev == null) { corePrev = CoreTicks(); Thread.Sleep(300); }
+            var now = CoreTicks();
+            for (int n = 0; n < Environment.ProcessorCount; n++)
+            {
+                int mhzN = 0; int.TryParse(Read("/sys/devices/system/cpu/cpu" + n + "/cpufreq/scaling_cur_freq"), out mhzN); mhzN /= 1000;
+                bool online = Read("/sys/devices/system/cpu/cpu" + n + "/online") != "0";
+                object use = null;
+                if (now.TryGetValue(n, out var c) && corePrev.TryGetValue(n, out var o) && c[0] > o[0])
+                    use = (int)Math.Round(100.0 * (1 - (double)(c[1] - o[1]) / (c[0] - o[0])));
+                l.Add(new Dictionary<string, object> { ["n"] = n, ["use"] = use, ["mhz"] = mhzN, ["online"] = online && now.ContainsKey(n) });
+            }
+            corePrev = now;
+        }
+        catch (Exception ex) { DebugLog.Info("Web", "core stats: " + ex.Message); }
+        return l;
+    }
     // ---- live system facts (no fixed texts on the phone page)
     [System.Runtime.InteropServices.DllImport("libcapi-system-info.so.0")]
     static extern int system_info_get_platform_string(string key, out IntPtr value);
@@ -641,7 +682,7 @@ public static class WebAdmin
             ["tv"] = new Dictionary<string, object>
             {
                 ["model"] = SysInfo("http://tizen.org/system/model_name"), ["fw"] = SysInfo("http://tizen.org/system/build.string") is var fv && fv.Length > 0 ? fv : Read("/etc/version"), ["tizen"] = SysInfo("http://tizen.org/feature/platform.version"),
-                ["ip"] = Ip(), ["uptime"] = (long)up, ["load"] = new[] { L(0), L(1), L(2) }, ["cores"] = Environment.ProcessorCount, ["mhz"] = mhz,
+                ["ip"] = Ip(), ["uptime"] = (long)up, ["load"] = new[] { L(0), L(1), L(2) }, ["cores"] = Environment.ProcessorCount, ["mhz"] = mhz, ["core"] = CoreStats(),
                 ["mem"] = new Dictionary<string, object> { ["total"] = mi.TryGetValue("MemTotal", out var mt) ? mt : 0, ["avail"] = mi.TryGetValue("MemAvailable", out var ma) ? ma : 0 },
                 ["swap"] = new Dictionary<string, object> { ["total"] = mi.TryGetValue("SwapTotal", out var st) ? st : 0, ["free"] = mi.TryGetValue("SwapFree", out var sf) ? sf : 0 },
                 ["disk"] = new Dictionary<string, object> { ["size"] = Math.Round(dsize, 1), ["used"] = Math.Round(dused, 1) },
