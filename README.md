@@ -1,8 +1,13 @@
 <p align="center"><img src="https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/logo.png" width="128" alt="Quiet Home logo"></p>
 
-# Quiet Tizen Glasshouse
+<h1 align="center">Quiet Tizen Glasshouse</h1>
 
-[![Support on Ko-fi](https://img.shields.io/badge/Support-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/mb26dev)
+<p align="center">
+<a href="https://github.com/mb26-dev/ha-quiet-home"><img src="https://img.shields.io/badge/Home%20Assistant-integration-41BDF5?logo=homeassistant&logoColor=white" alt="Home Assistant integration"></a>
+<img src="https://img.shields.io/badge/Samsung-Tizen%206.5-1428A0?logo=samsung&logoColor=white" alt="Samsung Tizen 6.5">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT"></a>
+<a href="https://ko-fi.com/mb26dev"><img src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white" alt="Ko-fi"></a>
+</p>
 
 The [Glasshouse](https://github.com/rorygallagher2024/glasshouse) home screen, ported from LG webOS to a **Samsung Tizen TV**, running inside the
 [Quiet Tizen](https://github.com/jss8649/quiet-tizen) launcher, with Home Assistant built in.
