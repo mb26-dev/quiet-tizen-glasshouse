@@ -12,7 +12,7 @@
   <TieredCompilation>true</TieredCompilation>
   <TieredCompilationQuickJit>true</TieredCompilationQuickJit>
  </PropertyGroup>
- <ItemGroup><Compile Include="Home.cs" /><Compile Include="AppLibrary.cs" /><Compile Include="SettingsStore.cs" /><Compile Include="AtomicFileWriter.cs" /><Compile Include="Localization.cs" /><Compile Include="NativeCapabilities.cs" /><Compile Include="DebugLog.cs" /><Compile Include="HomeAssistant.cs" /><Compile Include="AudioOutput.cs" /><Compile Include="HomeExtras.cs" /><Compile Include="WebHome.cs" /><Compile Include="GlasshouseBackend.cs" /><Compile Include="GlasshouseHa.cs" /><Compile Include="TvNotify.cs" /><Compile Include="HaEvents.cs" /></ItemGroup>
+ <ItemGroup><Compile Include="Home.cs" /><Compile Include="AppLibrary.cs" /><Compile Include="SettingsStore.cs" /><Compile Include="AtomicFileWriter.cs" /><Compile Include="Localization.cs" /><Compile Include="NativeCapabilities.cs" /><Compile Include="DebugLog.cs" /><Compile Include="HomeAssistant.cs" /><Compile Include="AudioOutput.cs" /><Compile Include="HomeExtras.cs" /><Compile Include="WebHome.cs" /><Compile Include="GlasshouseBackend.cs" /><Compile Include="GlasshouseHa.cs" /><Compile Include="TvNotify.cs" /><Compile Include="HaEvents.cs" /><Compile Include="HaCams.cs" /><Compile Include="QhExtras.cs" /></ItemGroup>
  <ItemGroup>
   <Reference Include="Tizen.NUI"><HintPath>$(TV_FRAMEWORK_DIR)/Tizen.NUI.dll</HintPath><Private>false</Private></Reference>
   <Reference Include="Tizen.Applications.Common"><HintPath>$(TV_FRAMEWORK_DIR)/Tizen.Applications.Common.dll</HintPath><Private>false</Private></Reference>

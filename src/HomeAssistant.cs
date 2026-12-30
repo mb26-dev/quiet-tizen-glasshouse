@@ -20,6 +20,14 @@ public sealed class HaValueConfig
     [JsonPropertyName("decimals")] public int Decimals { get; set; } = 1;
 }
 
+public sealed class HaCameraConfig
+{
+    [JsonPropertyName("label")] public string Label { get; set; }
+    [JsonPropertyName("tile")] public string Tile { get; set; }    // go2rtc stream for the 2x2 grid
+    [JsonPropertyName("full")] public string Full { get; set; }    // go2rtc stream for full screen
+    [JsonPropertyName("full2")] public string Full2 { get; set; }  // second lens (optional)
+}
+
 public sealed class HaCardConfig
 {
     [JsonPropertyName("entity")] public string Entity { get; set; }
@@ -30,7 +38,7 @@ public sealed class HaConfig
 {
     [JsonPropertyName("url")] public string Url { get; set; } = "http://homeassistant.local:8123";
     [JsonPropertyName("token")] public string Token { get; set; } = "";
-    [JsonPropertyName("weather")] public string Weather { get; set; } = "weather.home";
+    [JsonPropertyName("weather")] public string Weather { get; set; } = "weather.pirateweather";
     [JsonPropertyName("values")] public List<HaValueConfig> Values { get; set; } = new List<HaValueConfig>();
     [JsonPropertyName("cards")] public List<HaCardConfig> Cards { get; set; } = new List<HaCardConfig>();
     [JsonPropertyName("poll_seconds")] public int PollSeconds { get; set; } = 30;
@@ -38,6 +46,15 @@ public sealed class HaConfig
     [JsonPropertyName("web_home")] public bool WebHome { get; set; } = false;
     [JsonPropertyName("lan_key")] public string LanKey { get; set; } = "";
     [JsonPropertyName("weather_city")] public string WeatherCity { get; set; } = "Home";
+    [JsonPropertyName("cameras")] public List<HaCameraConfig> Cameras { get; set; } = new List<HaCameraConfig>();
+    [JsonPropertyName("tvcam_url")] public string TvcamUrl { get; set; } = "";     // optional MJPEG relay serving /mjpeg?s=<stream>&m=tile|full
+    [JsonPropertyName("go2rtc_url")] public string Go2rtcUrl { get; set; } = "";   // e.g. http://go2rtc.local:1984, the TV must reach this port
+    // Jinja templates rendered by HA (POST /api/template). One line per item, "icon|text".
+    [JsonPropertyName("status_template")] public string StatusTemplate { get; set; } = "";
+    [JsonPropertyName("saver_template")] public string SaverTemplate { get; set; } = "";
+    [JsonPropertyName("dash_template")] public string DashTemplate { get; set; } = "";   // must render one JSON object
+    [JsonPropertyName("fuel_history")] public string FuelHistory { get; set; } = "";  // statistic id, 30 daily means for the fuel card sparkline
+    [JsonPropertyName("controls")] public List<string> Controls { get; set; } = new List<string>(); // extra entities the dashboard may toggle
 }
 
 public sealed class HaEntityState
@@ -224,6 +241,32 @@ public static class HomeAssistant
         {
             if (!resp.IsSuccessStatusCode) DebugLog.Warn("HA", "service " + domain + "." + service + " -> " + (int)resp.StatusCode);
             return resp.IsSuccessStatusCode;
+        }
+    }
+
+    /// <summary>Renders a Jinja template in Home Assistant (POST /api/template).</summary>
+    public static async Task<string> RenderTemplateAsync(string template)
+    {
+        if (!Enabled || string.IsNullOrWhiteSpace(template)) return "";
+        string url = config.Url.TrimEnd('/') + "/api/template";
+        var body = JsonSerializer.Serialize(new Dictionary<string, object> { ["template"] = template });
+        using (var content = new StringContent(body, Encoding.UTF8, "application/json"))
+        using (var resp = await client.PostAsync(url, content).ConfigureAwait(false))
+        {
+            if (!resp.IsSuccessStatusCode) { DebugLog.Warn("HA", "template -> " + (int)resp.StatusCode); return null; }
+            return await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Fetches a public file from HA's www folder (/local/...), e.g. the dashboard icons.</summary>
+    public static async Task<(byte[] data, string type)> GetLocalFileAsync(string path)
+    {
+        if (!Enabled) return (null, null);
+        using (var resp = await client.GetAsync(config.Url.TrimEnd('/') + path).ConfigureAwait(false))
+        {
+            if (!resp.IsSuccessStatusCode) return (null, null);
+            var data = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            return (data, resp.Content.Headers.ContentType?.MediaType ?? "application/octet-stream");
         }
     }
 

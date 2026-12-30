@@ -7,10 +7,14 @@ The [Glasshouse](https://github.com/rorygallagher2024/glasshouse) home screen, p
 
 Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max on HDMI 2.
 
-![Home screen](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/home.jpg)
+![TV dashboard](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/dashboard.jpg)
 
 ## What it does
 
+- **TV dashboard.** A full screen Home Assistant home page: clock and weather, a "now" line that only shows what is going on (doors open, washer running, mail in the box), three cards for energy and bill, parcels and fuel price with a 30 day trend, and four buttons: Fire TV, Cameras, TV Mode and Apps. All data comes from one Jinja template that HA renders, so you decide what goes in. Without a `dash_template` the Glasshouse home below is shown as before.
+- **TV Mode.** One button dims the living room down to the TV lights, a second press brings the lights back the way they were (an HA script, example included).
+- **Cameras.** A camera page with live MJPEG tiles and a full screen view, through HA's WebRTC Camera integration or go2rtc.
+- **Fast Home key.** When the TV wakes from standby or you press Home, the running launcher is brought back to the front instead of starting a second copy, so there is no flash of the old screen.
 - **Glasshouse UI on Tizen.** The original `home.html` runs in the TV's own WebView (Chromium 85). A small C# backend inside the Quiet Tizen launcher serves it on `127.0.0.1` and answers the API calls Glasshouse expects (apps, inputs, layout, weather).
 - **Home Assistant row.** Lights, fans and switches as tiles. OK toggles, hold OK opens the card, CH up/down dims or changes speed.
 - **Weather and sensor values from HA.** Weather entity plus up to four values (temperature, air quality, power, ...) at the top.
@@ -19,9 +23,9 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 - **Fire TV remote wakes the TV input.** Press any key on the Fire TV remote while the home screen is open and the TV switches to HDMI 2 at once (needs a rooted Fire TV, see below).
 - **New app icons.** One glass tile style for all apps.
 
-| Notification over the home screen | Screensaver |
+| Screensaver | Glasshouse home with HA row and notification |
 |---|---|
-| ![Notification](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/notify.jpg) | ![Screensaver](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/screensaver.jpg) |
+| ![Screensaver](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/screensaver.jpg) | ![Notification](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/notify.jpg) |
 
 ![Wallpapers by time of day](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/wallpapers.jpg)
 
@@ -41,6 +45,8 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 | `assets/` | Wallpapers, app icons, Glasshouse web UI (`res/quiet-home/`) |
 | `config/quiet-home-ha.example.json` | Home Assistant config for the TV |
 | `homeassistant/tv_popup_script.yaml` | HA script to send a popup to the TV |
+| `homeassistant/dash_template.j2` | Example data template for the TV dashboard |
+| `homeassistant/tv_mode_script.yaml` | HA script for the TV Mode button |
 | `firetv/qh-keyrelay.sh` | Fire TV key relay (Magisk `service.d`) |
 
 ## Install
@@ -62,6 +68,18 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 | `cards` | Entities in the Home Assistant row (lights, fans, switches) |
 | `web_home` | `true` uses the Glasshouse web UI, `false` the native one |
 | `lan_key` | Shared key for the LAN API on port 8140. Leave empty to turn the LAN API off |
+| `dash_template` | Jinja template that renders the dashboard data as one JSON object. Empty = no dashboard, Glasshouse home only |
+| `controls` | Extra entities the dashboard may switch, e.g. `script.tv_mode_toggle` |
+| `fuel_history` | Entity with long-term statistics for the 30 day fuel price line (optional) |
+| `cameras` | Camera page: `label`, `tile` (small stream) and `full` (full screen stream), go2rtc stream names |
+| `go2rtc_url` | Optional, go2rtc address if the TV may reach it directly. Empty = through HA's WebRTC Camera integration |
+| `saver_template` | Optional extra line in the screensaver, one `icon\|text` item per line |
+
+### TV dashboard
+
+The dashboard asks the launcher for `/api/qh/dash` every 20 seconds, the launcher renders `dash_template` in HA (at most every 15 seconds) and passes the JSON on. Start with `homeassistant/dash_template.j2`, replace the entity ids with yours and put it into the config as one JSON string (the example config already has it). Every field is optional: leave out what you do not have and that part stays empty. Labels such as currency, billing cycle name, shops and fuel type come from the template too.
+
+For the TV Mode button add the helper `input_boolean.tv_mode`, a scene `scene.tv_cinema` and the script from `homeassistant/tv_mode_script.yaml`, then list `script.tv_mode_toggle` under `controls`.
 
 ## Notifications from Home Assistant
 

@@ -1,0 +1,42 @@
+# Example Home Assistant script for the TV Mode button on the dashboard.
+# First press: remember the living room lights, then only the TV lights on.
+# Second press: lights back to how they were.
+# Needs a toggle helper input_boolean.tv_mode and a scene scene.tv_cinema
+# (TV lights at the brightness you like, all other living room lights off).
+# Add "script.tv_mode_toggle" to "controls" in quiet-home-ha.json.
+alias: TV Mode toggle
+mode: single
+sequence:
+  - if:
+      - condition: state
+        entity_id: input_boolean.tv_mode
+        state: "off"
+    then:
+      - action: scene.create
+        data:
+          scene_id: tv_mode_before
+          snapshot_entities:
+            - light.tv_spots
+            - light.living_room_ceiling
+            - light.living_room_path
+      - action: scene.turn_on
+        target:
+          entity_id: scene.tv_cinema
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.tv_mode
+    else:
+      - if:
+          - condition: template
+            value_template: "{{ states.scene.tv_mode_before is not none }}"
+        then:
+          - action: scene.turn_on
+            target:
+              entity_id: scene.tv_mode_before
+        else:
+          - action: light.turn_off
+            target:
+              entity_id: light.tv_spots
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.tv_mode

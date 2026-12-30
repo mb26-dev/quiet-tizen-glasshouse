@@ -8,16 +8,66 @@
   "web_home": true,
   "lan_key": "",
   "values": [
-    { "entity": "sensor.outdoor_temperature", "label": "Outside", "decimals": 1 },
-    { "entity": "sensor.living_room_temperature", "label": "Living room", "decimals": 1 },
-    { "entity": "sensor.living_room_pm2_5", "label": "PM2.5", "decimals": 0 },
-    { "entity": "sensor.house_power", "label": "Power", "decimals": 0 }
+    {
+      "entity": "sensor.outdoor_temperature",
+      "label": "Outside",
+      "decimals": 1
+    },
+    {
+      "entity": "sensor.living_room_temperature",
+      "label": "Living room",
+      "decimals": 1
+    },
+    {
+      "entity": "sensor.living_room_pm2_5",
+      "label": "PM2.5",
+      "decimals": 0
+    },
+    {
+      "entity": "sensor.house_power",
+      "label": "Power",
+      "decimals": 0
+    }
   ],
   "cards": [
-    { "entity": "light.tv_spots", "label": "TV spots" },
-    { "entity": "light.living_room_path", "label": "Path" },
-    { "entity": "light.living_room_ceiling", "label": "Ceiling" },
-    { "entity": "light.nightlight", "label": "Nightlight" },
-    { "entity": "fan.air_purifier", "label": "Air purifier" }
-  ]
+    {
+      "entity": "light.tv_spots",
+      "label": "TV spots"
+    },
+    {
+      "entity": "light.living_room_path",
+      "label": "Path"
+    },
+    {
+      "entity": "light.living_room_ceiling",
+      "label": "Ceiling"
+    },
+    {
+      "entity": "light.nightlight",
+      "label": "Nightlight"
+    },
+    {
+      "entity": "fan.air_purifier",
+      "label": "Air purifier"
+    }
+  ],
+  "controls": [
+    "script.tv_mode_toggle"
+  ],
+  "cameras": [
+    {
+      "label": "Front door",
+      "tile": "front_door",
+      "full": "front_door_hd"
+    },
+    {
+      "label": "Garden",
+      "tile": "garden",
+      "full": "garden_hd"
+    }
+  ],
+  "go2rtc_url": "",
+  "fuel_history": "sensor.fuel_price_today",
+  "saver_template": "sun|Sunset {{ as_timestamp(state_attr('sun.sun','next_setting'))|timestamp_custom('%H:%M') }}\nrain|Rain {{ state_attr('weather.home','precipitation_probability')|int(0) }} %",
+  "dash_template": "{#- Data for the TV dashboard. Home Assistant renders this template and Quiet Home reads the JSON.\n    Put it into quiet-home-ha.json as \"dash_template\" (one JSON string, see config/).\n    Replace the entity ids with your own. Leave out what you do not have:\n    a missing entity simply shows as 0, empty or \"unknown\". -#}\n{%- set weather = 'weather.home' -%}\n{%- set sky = states(weather) -%}\n{%- set skyn = {'sunny': 'Clear' if is_state('sun.sun','below_horizon') else 'Sunny', 'clear-night': 'Clear', 'partlycloudy': 'Partly cloudy', 'cloudy': 'Cloudy', 'rainy': 'Rain', 'pouring': 'Heavy rain', 'lightning': 'Thunderstorm', 'lightning-rainy': 'Thunderstorm', 'fog': 'Fog', 'windy': 'Windy', 'windy-variant': 'Windy', 'snowy': 'Snow', 'exceptional': 'Unusual weather'} -%}\n{%- set temps = ['sensor.living_room_temperature','sensor.bedroom_temperature'] | map('states') | map('float', none) | reject('none') | list -%}\n{%- set hums = ['sensor.living_room_humidity','sensor.bedroom_humidity'] | map('states') | map('float', none) | reject('none') | list -%}\n{%- set nset = as_timestamp(state_attr('sun.sun','next_setting'), none) -%}\n\n{#- \"Now\" line: only what is going on right now. Each chip: icon, text, warn (red). -#}\n{%- set doors = {'binary_sensor.front_door':'Front door','binary_sensor.back_door':'Back door','binary_sensor.terrace_door':'Terrace door'} -%}\n{%- set now_ = namespace(l=[]) -%}\n{%- set od = namespace(l=[]) -%}{%- for e, n in doors.items() if is_state(e,'on') %}{% set od.l = od.l + [n] %}{% endfor -%}\n{%- if od.l %}{% set now_.l = now_.l + [{'icon':'unlock','text':(od.l | join(' & ')) ~ ' open','warn':true}] %}{% endif -%}\n{%- set wstate = states('sensor.washing_machine_state') -%}\n{%- if wstate not in ['off','unknown','unavailable','standby','end'] %}{% set now_.l = now_.l + [{'icon':'wash','text':'Washer running','warn':false}] %}{% endif -%}\n{%- if is_state('binary_sensor.mailbox','on') %}{% set now_.l = now_.l + [{'icon':'box','text':'Mail in the box','warn':false}] %}{% endif -%}\n\n{#- Energy card: power now, energy and bill of the current billing cycle. -#}\n{%- set kwh = states('sensor.cycle_energy') | float(0) -%}\n{%- set fk = states('sensor.cycle_energy_forecast') | float(0) -%}\n{%- set prev = states('sensor.previous_cycle_bill') | float(0) -%}\n{%- set proj = states('sensor.cycle_bill_forecast') | float(0) -%}\n\n{#- Orders card: counts per stage, up to three parcels arriving today, open orders per shop. -#}\n{%- set orders = state_attr('sensor.open_orders','orders') or [] -%}\n{%- set oc = namespace(ordered=0, onway=0, delivery=0, delivered=0, today=[], shops={}) -%}\n{%- for o in orders -%}\n  {%- set nm = (o['items'] or ['Parcel'])[0] -%}\n  {%- if o.state in ['ordered','pending','packed'] %}{% set oc.ordered = oc.ordered + 1 %}{% endif -%}\n  {%- if o.state in ['shipped','in_transit'] %}{% set oc.onway = oc.onway + 1 %}{% endif -%}\n  {%- if o.state == 'out_for_delivery' %}{% set oc.delivery = oc.delivery + 1 %}{% set oc.today = oc.today + [{'name': nm, 'shop': o.shop, 'state': 'Out for delivery', 'st': 'delivery'}] %}{% endif -%}\n  {%- if o.state == 'delivered' and (o.state_since or '')[:10] == now().strftime('%Y-%m-%d') %}{% set oc.delivered = oc.delivered + 1 %}{% set oc.today = oc.today + [{'name': nm, 'shop': o.shop, 'state': 'Delivered today', 'st': 'delivered'}] %}{% endif -%}\n  {%- if o.state != 'delivered' and o.shop %}{% set oc.shops = dict(oc.shops, **{o.shop: oc.shops.get(o.shop, 0) + 1}) %}{% endif -%}\n{%- endfor -%}\n{%- set shops = namespace(l=[]) -%}{%- for k, v in oc.shops.items() %}{% set shops.l = shops.l + [{'name': k | capitalize, 'n': v}] %}{% endfor -%}\n\n{#- Fuel card: price today, yesterday, tomorrow, tank level. tank_l = tank size in litres. -#}\n{%- set price = states('sensor.fuel_price_today') | float(none) -%}\n{%- set tank = states('sensor.car_fuel_level') | float(-1) -%}\n{%- set tank_l = 60 -%}\n\n{{ {\n 'currency': '€',\n 'temp': states('sensor.outdoor_temperature') | float(0) | round(1),\n 'feels': states('sensor.outdoor_feels_like') | float(0) | round(1),\n 'cond': skyn.get(sky, sky | replace('-', ' ') | capitalize) if sky not in ['unknown','unavailable',''] else '',\n 'indoor': ((temps | sum) / (temps | count)) | round(1) if temps else none,\n 'hum_in': ((hums | sum) / (hums | count)) | round(0) | int if hums else none,\n 'co2': states('sensor.living_room_co2') | float(-1) | round(0) | int,\n 'pm25': states('sensor.living_room_pm2_5') | float(-1) | round(0) | int,\n 'sunset': (nset | timestamp_custom('%H:%M')) if nset else '',\n 'rain': state_attr(weather, 'precipitation_probability') | float(0) | round(0) | int,\n 'now': now_.l[:8],\n 'energy': {'cycle': 'Billing cycle', 'w': states('sensor.house_power') | float(0) | round(0) | int,\n            'kwh': kwh | round(1), 'pct': ((kwh / fk * 100) if fk > 0 else 0) | round(0) | int,\n            'bill': states('sensor.cycle_bill') | float(0) | round(0) | int, 'proj': proj | round(0) | int,\n            'vs': (((proj - prev) / prev * 100) if prev > 0 else 0) | round(0) | int,\n            'days': states('sensor.cycle_days_left') | float(0) | round(0) | int},\n 'orders': {'ordered': oc.ordered, 'onway': oc.onway, 'delivery': oc.delivery, 'delivered': oc.delivered,\n            'open': orders | selectattr('state', 'ne', 'delivered') | list | count,\n            'today': oc.today[:3], 'more': ((oc.today | count) - 3) if (oc.today | count) > 3 else 0, 'shops': shops.l},\n 'fuel': {'title': 'FUEL', 'name': 'Diesel', 'unit': '€/L', 'vehicle': 'Car',\n          'today': price, 'yesterday': states('sensor.fuel_price_yesterday') | float(none), 'tomorrow': states('sensor.fuel_price_tomorrow') | float(none),\n          'tank': (tank | round(0) | int) if tank >= 0 else none,\n          'fill_l': ((tank_l * (100 - tank) / 100) | round(0) | int) if tank >= 0 else none,\n          'fill_cost': ((tank_l * (100 - tank) / 100 * price) | round(0) | int) if (tank >= 0 and price is not none) else none},\n 'cams': '4 live',\n 'tvmode': is_state('input_boolean.tv_mode','on')\n} | tojson }}\n"
 }

@@ -22,7 +22,8 @@ public sealed class GlasshouseBackend
     public Func<int, bool> OpenPort;         // HDMI port -> ok
     public Action OpenNative;                 // the escape tile: Quiet Home's own pages
     public Action Raise;                      // another Quiet Home copy handed its launch to us
-    public Action Handover;                   // a newer copy (the one amd launched) takes over; we exit
+    public Func<bool> IsPaused;               // for /api/qh/whoami: a newer copy resumes us instead of a cold start
+    public Func<bool> Handover;               // a newer copy (the one amd launched) asks to take over; true = we leave
     public Action<string> Note;               // debug log
     public string WallDir;                    // folder with wall-<slot>.(jpg|png|svg)
     public string DefaultLayoutFile;          // layout from Glasshouse's defaults (layout-default.json)
@@ -61,7 +62,18 @@ public sealed class GlasshouseBackend
                 case "/api/home/wallpaper": return Wallpaper(q.TryGetValue("slot", out var slot) ? slot : "night");
                 case "/api/qh/notify": TvNotify.Pending = string.IsNullOrWhiteSpace(body) ? "{}" : body; return Ok(new Dictionary<string, object> { ["ok"] = true });
                 case "/api/qh/raise": Raise?.Invoke(); return Ok(new Dictionary<string, object> { ["ok"] = true });
-                case "/api/qh/handover": Handover?.Invoke(); return Ok(new Dictionary<string, object> { ["ok"] = true });
+                case "/api/qh/dash": return (200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(QhExtras.DashJson()));
+                case "/api/qh/haimg":
+                {
+                    var img = QhExtras.HaImage(q.TryGetValue("p", out var ip) ? ip : "");
+                    return img.data == null ? (404, "text/plain", new byte[0]) : (200, img.type, img.data);
+                }
+                case "/api/qh/status": return Ok(QhExtras.Status());
+                case "/api/qh/saverextra": return Ok(QhExtras.Saver());
+                case "/api/qh/cams": return Ok(QhExtras.Cameras());
+                case "/api/qh/camstats": return Ok(HaCams.Stats());
+                case "/api/qh/whoami": return Ok(new Dictionary<string, object> { ["ok"] = true, ["pid"] = System.Diagnostics.Process.GetCurrentProcess().Id, ["paused"] = IsPaused != null && IsPaused() });
+                case "/api/qh/handover": return Ok(new Dictionary<string, object> { ["ok"] = true, ["accept"] = Handover != null && Handover() });
                 case "/api/ha/bar/state": return Ok(GlasshouseHa.State());
                 case "/api/ha/bar/act": return Ok(GlasshouseHa.Act(ParseObject(body) ?? new Dictionary<string, object>()));
                 case "/api/ha/bar/page": return Ok(new Dictionary<string, object> { ["ok"] = true, ["page"] = "" });

@@ -73,6 +73,15 @@ public static class GlasshouseHa
                 t["active"] = raw == "open" || raw == "opening";
                 t["adjustable"] = true;
                 return t;
+            case "alarm_control_panel":
+            {
+                bool armed = raw.StartsWith("armed") || raw == "triggered" || raw == "arming" || raw == "pending";
+                t["active"] = armed;
+                bool waiting = !armed && armPendingId == id && (DateTime.UtcNow - armPendingAt).TotalSeconds < ArmConfirmSeconds;
+                t["valueText"] = waiting ? "Press OK again to arm" : AlarmText(raw);
+                t["readOnly"] = armed;   // disarming stays in Alarmo (code), not on the TV
+                return t;
+            }
             case "scene":
                 t["valueText"] = "Activate";
                 return t;
@@ -96,9 +105,43 @@ public static class GlasshouseHa
 
     static int Clamp(int v) => Math.Max(0, Math.Min(100, v));
 
+    const string CamerasId = "qh.cameras";
+    const int ArmConfirmSeconds = 6;
+    static string armPendingId; static DateTime armPendingAt;
+    /// <summary>Set when the Cameras tile was pressed; Quiet Home opens the camera page.</summary>
+    public static volatile bool OpenCamerasRequested;
+
+    static bool CamerasConfigured => HomeAssistant.Enabled && HomeAssistant.Config != null && HomeAssistant.Config.Cameras.Count > 0;
+
+    static Dictionary<string, object> CamerasTile() => new Dictionary<string, object>
+    {
+        ["id"] = CamerasId, ["domain"] = "button", ["label"] = "Cameras", ["state"] = "", ["error"] = "",
+        ["active"] = false, ["adjustable"] = false, ["valueText"] = HomeAssistant.Config.Cameras.Count + " live", ["subText"] = "",
+        ["pct"] = null, ["deviceClass"] = "", ["readOnly"] = false, ["hasMeans"] = false, ["changed"] = "",
+        ["tempUnit"] = "°", ["minTemp"] = 15, ["maxTemp"] = 30, ["step"] = 0.5,
+        ["hvacModes"] = new object[0], ["currentTemp"] = null, ["targetTemp"] = null
+    };
+
+    static string AlarmText(string st)
+    {
+        switch (st)
+        {
+            case "disarmed": return "Disarmed";
+            case "armed_away": return "Armed away";
+            case "armed_home": return "Armed home";
+            case "armed_night": return "Armed night";
+            case "armed_vacation": return "Armed vacation";
+            case "arming": return "Arming…";
+            case "pending": return "Entry delay";
+            case "triggered": return "TRIGGERED";
+            default: return HomeAssistant.Pretty(st);
+        }
+    }
+
     public static object State()
     {
         var tiles = new List<object>();
+        if (CamerasConfigured) tiles.Add(CamerasTile());
         if (Available)
             foreach (var c in HomeAssistant.Config.Cards)
                 if (!string.IsNullOrEmpty(c.Entity)) tiles.Add(Tile(c, HomeAssistant.Get(c.Entity)));
@@ -113,6 +156,9 @@ public static class GlasshouseHa
     {
         if (!Available || string.IsNullOrEmpty(id)) return null;
         foreach (var c in HomeAssistant.Config.Cards) if (c.Entity == id) return c;
+        // the TV dashboard may also toggle the lights/switches/scenes/scripts listed under "controls"
+        if ((id.StartsWith("light.") || id.StartsWith("switch.") || id.StartsWith("fan.") || id.StartsWith("scene.") || id.StartsWith("script.")) && HomeAssistant.Config.Controls.Contains(id))
+            return new HaCardConfig { Entity = id };
         return null;
     }
 
@@ -123,6 +169,11 @@ public static class GlasshouseHa
     {
         if (!HomeAssistant.Enabled) return Fail("Home Assistant is not configured");
         string id = b != null && b.TryGetValue("id", out var i) ? i as string : null;
+        if (id == CamerasId && CamerasConfigured)
+        {
+            OpenCamerasRequested = true;
+            return new Dictionary<string, object> { ["ok"] = true, ["tile"] = CamerasTile() };
+        }
         var card = Find(id);
         if (card == null) return Fail("entity is not on the Home Assistant row");
         string action = b.TryGetValue("action", out var a) && a is string sa ? sa : "toggle";
@@ -133,7 +184,24 @@ public static class GlasshouseHa
         var data = new Dictionary<string, object> { ["entity_id"] = id };
         string svcDomain = domain, service = null;
 
-        if (action == "toggle")
+        if (domain == "alarm_control_panel")
+        {
+            // Arming only, and only with a second OK within a few seconds. Disarming stays in Alarmo.
+            if (action != "toggle") return Fail("alarm: press OK to arm");
+            if (cur == null || cur.State != "disarmed") return Fail("Disarm in the Alarmo app");
+            if (armPendingId != id || (DateTime.UtcNow - armPendingAt).TotalSeconds >= ArmConfirmSeconds)
+            {
+                armPendingId = id; armPendingAt = DateTime.UtcNow;
+                DebugLog.Info("HA", "alarm arm requested, waiting for confirmation");
+                return new Dictionary<string, object> { ["ok"] = true, ["pending"] = true, ["tile"] = Tile(card, cur) };
+            }
+            if ((DateTime.UtcNow - armPendingAt).TotalMilliseconds < 400)   // held OK / key repeat is not a confirmation
+                return new Dictionary<string, object> { ["ok"] = true, ["pending"] = true, ["tile"] = Tile(card, cur) };
+            armPendingId = null;
+            DebugLog.Info("HA", "alarm arm confirmed on the TV");
+            service = "alarm_arm_away";
+        }
+        else if (action == "toggle")
         {
             if (domain == "light" || domain == "switch" || domain == "input_boolean" || domain == "fan") service = "toggle";
             else if (domain == "scene" || domain == "script") service = "turn_on";

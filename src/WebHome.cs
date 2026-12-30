@@ -34,12 +34,40 @@ public static class WebHomeServer
                 l.Start();
                 listener = l; Port = p;
                 Task.Run(Loop);
+                StartCamPorts();
                 DebugLog.Info("Web", "listening on " + Port);
                 return true;
             }
             catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; DebugLog.Info("Web", "port " + p + " busy: " + ex.Message); }
         }
         DebugLog.Warn("Web", "listener failed: " + LastError); listener = null; return false;
+    }
+
+    // Chromium opens at most 6 connections per host:port, and every live camera holds one.
+    // Each camera tile and each full-screen lens therefore gets its own port (8151-8156), serving only /api/qh/cam.
+    public static int CamPortBase = 8151;
+    static void StartCamPorts()
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            try
+            {
+                var l = new HttpListener();
+                l.Prefixes.Add("http://127.0.0.1:" + (CamPortBase + i) + "/");
+                l.Start();
+                Task.Run(async () =>
+                {
+                    while (l.IsListening)
+                    {
+                        HttpListenerContext ctx;
+                        try { ctx = await l.GetContextAsync().ConfigureAwait(false); } catch { break; }
+                        if (ctx.Request.Url.AbsolutePath != "/api/qh/cam") { try { ctx.Response.StatusCode = 404; ctx.Response.Close(); } catch { } continue; }
+                        _ = Task.Run(() => Handle(ctx));
+                    }
+                });
+            }
+            catch (Exception ex) { DebugLog.Info("Web", "camera port " + (CamPortBase + i) + " busy: " + ex.Message); }
+        }
     }
 
     static async Task Loop()
@@ -68,6 +96,13 @@ public static class WebHomeServer
         {
             string path = req.Url.AbsolutePath;
             res.Headers["Cache-Control"] = "no-store";
+            if (path == "/api/qh/cam")
+            {
+                string stream = req.QueryString["s"] ?? "";
+                if (stream.Length == 0 || stream.Length > 64) { res.StatusCode = 400; return; }
+                HaCams.Serve(stream, req.QueryString["m"] ?? "tile", res);   // blocks until the page drops the image
+                return;
+            }
             if (path.StartsWith("/api/"))
             {
                 string body = "";

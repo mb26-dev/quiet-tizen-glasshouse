@@ -36,20 +36,22 @@
       '#qhSaver .shade{position:absolute;left:0;top:0;right:0;bottom:0;background:radial-gradient(ellipse at center, rgba(0,0,0,.25) 0%, rgba(0,0,0,.7) 100%)}' +
       '#qhSaver .blk{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;' +
       'transition:margin 4s ease, opacity 1.5s ease;white-space:nowrap}' +
-      '#qhSaver .time{font-family:Outfit,sans-serif;font-weight:300;font-size:230px;line-height:1;letter-spacing:-4px}' +
+      '#qhSaver .time{font-family:Outfit,sans-serif;font-weight:300;font-size:230px;line-height:1;letter-spacing:-4px;color:#e8c04a}' +
       '#qhSaver .time i{font-style:normal;opacity:.55;padding:0 4px}' +
-      '#qhSaver .date{font-size:42px;margin-top:18px;opacity:.75}' +
+      '#qhSaver .date{font-size:42px;margin-top:18px;opacity:.85;color:#e8c04a}' +
       '#qhSaver .wx{font-size:30px;margin-top:10px;opacity:.55}' +
       '#qhSaver .vals{display:flex;justify-content:center;margin-top:64px}' +
       '#qhSaver .val{padding:0 46px;border-left:1px solid rgba(255,255,255,.18)}' +
       '#qhSaver .val:first-child{border-left:0}' +
-      '#qhSaver .v{display:flex;align-items:center;justify-content:center;font-size:48px;font-family:Outfit,sans-serif;font-weight:400}' +
+      '#qhSaver .v{display:flex;align-items:center;justify-content:center;font-size:48px;font-family:Outfit,sans-serif;font-weight:400;color:#e8c04a}' +
       '#qhSaver .v svg{margin-right:12px;opacity:.75}' +
-      '#qhSaver .l{font-size:26px;opacity:.55;margin-top:8px}';
+      '#qhSaver .l{font-size:26px;opacity:.55;margin-top:8px}' +
+      '#qhSaver .extra{display:flex;justify-content:center;gap:42px;margin-top:46px;font-size:28px;opacity:.6}' +
+      '#qhSaver .extra span{display:flex;align-items:center;gap:10px}';
     document.head.appendChild(css);
     root = document.createElement('div');
     root.id = 'qhSaver';
-    root.innerHTML = '<div class="bg"></div><div class="shade"></div><div class="blk"><div class="time"></div><div class="date"></div><div class="wx"></div><div class="vals"></div></div>';
+    root.innerHTML = '<div class="bg"></div><div class="shade"></div><div class="blk"><div class="time"></div><div class="date"></div><div class="wx"></div><div class="vals"></div><div class="extra"></div></div>';
     document.body.appendChild(root);
     block = root.querySelector('.blk');
   }
@@ -111,9 +113,19 @@
       }
       root.querySelector('.vals').innerHTML = html;
     });
+    getJson('/api/qh/saverextra', function (r) {
+      var items = (r && r.ok && r.items) || [], html = '';
+      for (var i = 0; i < items.length && i < 5; i++)
+        html += '<span>' + (window.qhIcon ? window.qhIcon(items[i].icon, 30) : '') + esc(items[i].text) + '</span>';
+      root.querySelector('.extra').innerHTML = html;
+    });
   }
 
+  var pendingShow = false;
   window.qhSaver = function (show) {
+    // cameras open: wait; if the camera page later closes by itself (no key for 15 min), show the saver then
+    if (show && window.qhCams && window.qhCams.isOpen()) { pendingShow = true; return; }
+    pendingShow = false;
     build();
     if (show === on) return;
     on = !!show;
@@ -129,6 +141,8 @@
       if (timer) { clearInterval(timer); timer = null; }
     }
   };
+
+  window.qhSaver.pending = function () { return pendingShow; };
 
   // The key that ends the saver does nothing else on the page.
   window.addEventListener('keydown', function (e) {

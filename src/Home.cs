@@ -1914,11 +1914,20 @@ public sealed class QuietHome : NUIApplication
   b.OpenPort=port=>{BringSourceForeground(12+port);return true;};
   b.OpenNative=()=>{webNativeRequested=true;};
   b.Raise=()=>{raiseRequested=true;};
+  b.IsPaused=()=>appPaused;
   b.Handover=()=>{
-   // amd launched a new copy, so that copy is the one the TV knows about: let it run, we leave
-   try{File.AppendAllText("/tmp/quiet-home-live.log",DateTime.Now.ToString("HH:mm:ss.fff")+" [INFO] Instance: newer copy takes over, pid "+System.Diagnostics.Process.GetCurrentProcess().Id+" exits\n");}catch{}
-   new System.Threading.Thread(()=>{System.Threading.Thread.Sleep(150);try{instanceLock?.Dispose();}catch{}Environment.Exit(0);}){IsBackground=true}.Start();
+   // Only a copy that has been up for a while gives way (the TV lost track of it, e.g. after power off).
+   // During the launch burst right after a start the running copy stays and the newcomer leaves.
+   double up=(DateTime.UtcNow-startedAt).TotalSeconds;
+   if(up<90){try{File.AppendAllText("/tmp/quiet-home-live.log",DateTime.Now.ToString("HH:mm:ss.fff")+" [INFO] Instance: hand-over refused, up "+(int)up+" s\n");}catch{}return false;}
+   // In front and just used (the Home key itself reached us, e.g. to end the screen saver): stay, no cold start.
+   long idleMs=Environment.TickCount64-lastActivityAt;
+   if(!appPaused&&idleMs<3000){try{File.AppendAllText("/tmp/quiet-home-live.log",DateTime.Now.ToString("HH:mm:ss.fff")+" [INFO] Instance: hand-over refused, in front and used "+idleMs+" ms ago\n");}catch{}return false;}
+   try{File.AppendAllText("/tmp/quiet-home-live.log",DateTime.Now.ToString("HH:mm:ss.fff")+" [INFO] Instance: newer copy takes over, pid "+System.Diagnostics.Process.GetCurrentProcess().Id+" is killed\n");}catch{}
+   new System.Threading.Thread(()=>{System.Threading.Thread.Sleep(200);try{instanceLock?.Dispose();}catch{}try{System.Diagnostics.Process.GetCurrentProcess().Kill();}catch{Environment.Exit(0);}}){IsBackground=true}.Start();
+   return true;
   };
+
   return b;
  }
 
@@ -2007,9 +2016,8 @@ public sealed class QuietHome : NUIApplication
       if(webCloseRequested){webCloseRequested=false;CloseWeb();}
       if(webKeySeen){webKeySeen=false;lastActivityAt=Environment.TickCount64;CancelAutoReturn();if(dimmed)Undim();}
       if(webNativeRequested){webNativeRequested=false;CloseWeb();page=1;area=1;selected=0;BuildPage(true);}
-      if(raiseRequested){raiseRequested=false;
-       // a second copy asked us to take its launch: re-launch ourselves once it has gone, so amd delivers it here
-       var t=new Tizen.NUI.Timer(900);t.Tick+=(s2,e2)=>{try{var ac=new AppControl{ApplicationId="com.samsung.tv.weather-viewer",Operation=AppControlOperations.Default};AppControl.SendLaunchRequest(ac);DebugLog.Info("Instance","took over a duplicate launch");}catch(Exception ex){DebugLog.Warn("Instance","self launch failed",ex);}return false;};t.Start();}
+      if(raiseRequested){raiseRequested=false;}   // a duplicate gave up its launch; relaunching ourselves only started new duplicates (loop), so do nothing
+      if(GlasshouseHa.OpenCamerasRequested){GlasshouseHa.OpenCamerasRequested=false;if(web!=null){lastActivityAt=Environment.TickCount64;web.Eval("window.qhCams&&qhCams.open()");}}
       if(HomeAssistant.Dirty){HomeAssistant.Dirty=false;UpdateHaSection();}
       if(audioPicker!=null&&audioPicker.Poll()){RefreshSettings();UpdateFocus(false);}
       if(!dimmed&&dimMinutes>0&&audioPicker==null&&modalOverlay==null&&debugOverlay==null&&Environment.TickCount64-lastActivityAt>dimMinutes*60000L)Dim();
@@ -2070,6 +2078,16 @@ public sealed class QuietHome : NUIApplication
  }
 
  static FileStream instanceLock;
+ static readonly DateTime startedAt=DateTime.UtcNow;
+ [System.Runtime.InteropServices.DllImport("libaul.so.0")] static extern int aul_resume_pid(int pid);
+ static void LogLive(string msg){try{File.AppendAllText("/tmp/quiet-home-live.log",DateTime.Now.ToString("HH:mm:ss.fff")+" [INFO] "+msg+"\n");}catch{}}
+ static string HttpText(string url,string method){
+  try{
+   var req=(System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+   req.Method=method;req.Timeout=600;req.ReadWriteTimeout=600;if(method=="POST")req.ContentLength=0;
+   using(var resp=(System.Net.HttpWebResponse)req.GetResponse())using(var sr=new StreamReader(resp.GetResponseStream()))return sr.ReadToEnd();
+  }catch{return null;}
+ }
  // Only one Quiet Home: the TV's launch pool sometimes starts several copies at once (seen 4 at 10:27:58 on 29.12.).
  // The first copy holds an exclusive lock; any other copy asks it to take the launch and exits.
  static bool TakeInstanceLock()
@@ -2077,18 +2095,44 @@ public sealed class QuietHome : NUIApplication
   try{instanceLock=new FileStream("/tmp/quiet-home.lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);return true;}
   catch(IOException){}
   catch(Exception){return true;}
+  // Warm return first: amd keeps a stale "launching" entry for us and so starts a new copy on every Home key.
+  // Instead of a cold start, ask amd to resume the copy that is already running (same as aul_test resume_pid),
+  // check within 5 s that it came back, and leave. Only if that fails does the newest copy take over.
+  try{
+   int oldPid=0; bool wasPaused=false; int infoPort=0;
+   for(int port=8131;port<=8139&&oldPid==0;port++){
+    string w=HttpText("http://127.0.0.1:"+port+"/api/qh/whoami","GET");
+    if(w==null)continue;
+    var m=System.Text.RegularExpressions.Regex.Match(w,"\"pid\":(\\d+)");
+    if(m.Success){oldPid=int.Parse(m.Groups[1].Value);wasPaused=w.Contains("\"paused\":true");infoPort=port;}
+   }
+   if(oldPid>0){
+    int rc=-1;try{rc=aul_resume_pid(oldPid);}catch(Exception ex){LogLive("Instance: resume_pid failed: "+ex.Message);}
+    bool back=false;
+    // right after standby the TV is very busy (load ~28): give the resume up to 5 s before falling back
+    for(int i=0;rc>0&&i<25&&!back;i++){
+     System.Threading.Thread.Sleep(200);
+     string w=HttpText("http://127.0.0.1:"+infoPort+"/api/qh/whoami","GET");
+     back=w!=null&&w.Contains("\"paused\":false");
+    }
+    LogLive("Instance: pid "+System.Diagnostics.Process.GetCurrentProcess().Id+" resumed pid "+oldPid+" (rc="+rc+", was paused="+wasPaused+", back="+back+")");
+    if(rc>0&&back)return false;
+   }
+  }catch(Exception ex){LogLive("Instance: warm return failed: "+ex.Message);}
   // Newest wins: this copy was started by amd for a real launch (Home key, power on), so amd tracks it.
   // Ask the running copy to leave, then take the lock. If it does not leave, fall back to the old hand-over.
   try{
-   bool asked=false;
+   bool asked=false,accepted=false;
    for(int port=8131;port<=8139&&!asked;port++){
     try{
      var req=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:"+port+"/api/qh/handover");
      req.Method="POST";req.Timeout=600;req.ContentLength=0;
-     using(var resp=(System.Net.HttpWebResponse)req.GetResponse()){if((int)resp.StatusCode==200)asked=true;}
+     using(var resp=(System.Net.HttpWebResponse)req.GetResponse()){
+      if((int)resp.StatusCode==200){asked=true;using(var sr=new StreamReader(resp.GetResponseStream()))accepted=sr.ReadToEnd().Contains("\"accept\":true");}
+     }
     }catch{}
    }
-   for(int i=0;i<30;i++){
+   for(int i=0;accepted&&i<30;i++){
     System.Threading.Thread.Sleep(200);
     try{
      instanceLock=new FileStream("/tmp/quiet-home.lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
