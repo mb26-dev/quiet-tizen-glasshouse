@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Quiet Home</title>
+<style>
+:root{--bg:#0b0b0c;--panel:#141416;--panel2:#1b1b1e;--line:#26262a;--ink:#ecebe6;--sub:#9a9890;--mute:#64625c;--gold:#e8c04a;--gold2:#b8922a;--ok:#4ade80;--warn:#f87171;--blue:#22d3ee;--r:14px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 "Manrope","Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+body{background:radial-gradient(1200px 600px at 70% -10%,#3a2a0c55,transparent 60%),radial-gradient(900px 500px at 10% 110%,#1c1640aa,transparent 60%),var(--bg)}
+svg{width:18px;height:18px;flex:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100%}
+/* sidebar */
+.side{border-right:1px solid var(--line);padding:18px 12px 30px;position:sticky;top:0;height:100vh;overflow:auto;background:#0d0d0fcc;backdrop-filter:blur(8px)}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 10px 16px}
+.brand svg{width:22px;height:22px;color:var(--gold)}
+.brand b{display:block;font-size:17px;font-weight:600;letter-spacing:.2px}
+.brand small{display:block;color:var(--mute);font-size:11px;letter-spacing:.4px}
+.search{display:flex;align-items:center;gap:8px;margin:0 6px 14px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;color:var(--sub)}
+.search input{flex:1;background:none;border:0;color:var(--ink);font:inherit;outline:0;min-width:0}
+.grp{color:var(--mute);font-size:10.5px;letter-spacing:1.6px;margin:16px 12px 6px;text-transform:uppercase}
+.nav a{display:flex;align-items:center;gap:11px;padding:8px 12px;border-radius:9px;color:var(--sub);text-decoration:none;font-size:12.5px;letter-spacing:1.3px;text-transform:uppercase;position:relative}
+.nav a svg{width:15px;height:15px;flex:none}
+.nav a:hover{background:#ffffff08;color:var(--ink)}
+.nav a.on{background:#ffffff0d;color:var(--ink)}
+.nav a.on:before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:2px;background:var(--gold);border-radius:2px}
+/* main */
+.main{padding:22px 34px 60px;min-width:0}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.menu-btn{display:none;width:38px;height:38px;border:1px solid var(--line);border-radius:10px;align-items:center;justify-content:center}
+.menu-btn svg{width:18px;height:18px}
+.front{display:flex;align-items:center;gap:9px;font-size:22px;font-weight:500}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.dot.off{background:var(--mute);box-shadow:none}
+.tag{font-size:11px;padding:2px 7px;border-radius:5px;border:1px solid var(--gold2);color:var(--gold);letter-spacing:.5px}
+.meta{color:var(--sub);font-size:12.5px}
+.spacer{flex:1}
+.pill{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:12.5px;letter-spacing:1px;color:var(--sub);text-transform:uppercase}
+.pill svg{width:15px;height:15px}
+.pill:hover{color:var(--ink);border-color:#3a3a40}
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:22px;overflow:auto;scrollbar-width:none}
+.tabs button{padding:10px 0;color:var(--sub);font-size:13.5px;white-space:nowrap;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-color:var(--gold)}
+h2{font-size:11px;letter-spacing:1.8px;color:var(--sub);text-transform:uppercase;margin:0 0 12px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 44px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{background:linear-gradient(180deg,#ffffff07,#ffffff03);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.sec{padding-bottom:22px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.big{font-size:64px;font-weight:300;line-height:1;letter-spacing:-1px}
+.big small{font-size:20px;color:var(--sub);font-weight:400;margin-left:6px;letter-spacing:0}
+.lbl{font-size:11px;letter-spacing:1.4px;color:var(--mute);text-transform:uppercase;margin-bottom:6px}
+.row{display:grid;grid-template-columns:150px 1fr 84px;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid #1d1d21}
+.row:last-child{border-bottom:0}
+.row .k{font-size:11.5px;letter-spacing:1.2px;color:var(--sub);text-transform:uppercase}
+.row .k small{display:block;letter-spacing:0;text-transform:none;color:var(--mute);font-size:12px;margin-top:2px}
+.row .v{text-align:right;font-size:20px;font-weight:300;white-space:nowrap}
+.row .v small{font-size:11px;color:var(--sub)}
+.bar{height:3px;background:#2a2a2f;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);border-radius:3px}
+.bar.g i{background:var(--gold)}.bar.w i{background:var(--warn)}
+.spark{display:flex;align-items:flex-end;gap:2px;height:40px}
+.spark i{flex:1;background:#5a5a60;border-radius:1px;min-height:2px}
+.spark i:last-child{background:var(--ink)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
+.kv span:nth-child(odd){color:var(--mute)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.gold{color:var(--gold)}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.btn{border:1px solid var(--line);background:#ffffff06;border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:10px;font-size:14px;min-height:46px}
+.btn svg{width:18px;height:18px;color:var(--gold)}
+.btn:hover{border-color:#3e3e45;background:#ffffff0b}
+.btn:active{transform:scale(.98)}
+.btn.sel{border-color:var(--gold2);background:#e8c04a14}
+.btn.danger svg{color:var(--warn)}
+.tile{display:flex;flex-direction:column;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--r);padding:16px;background:#ffffff05;text-align:left}
+.tile svg{width:22px;height:22px;color:var(--gold)}
+.tile b{font-weight:500;font-size:15px}
+.tile span{font-size:12px;color:var(--sub)}
+.tile.sel{border-color:var(--gold2);background:#e8c04a12}
+.slider{display:flex;align-items:center;gap:14px}
+.slider input{flex:1;accent-color:var(--gold)}
+.slider b{font-size:22px;font-weight:300;width:52px;text-align:right}
+.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:7px 13px;font-size:13px;margin:0 8px 8px 0;background:#ffffff06}
+.chip svg{width:15px;height:15px;color:var(--gold)}
+.chip.w{border-color:#f8717166}.chip.w svg{color:var(--warn)}
+.log{font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#08080a;border:1px solid var(--line);border-radius:12px;padding:12px 14px;max-height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-word;color:#c9c7bf}
+.log .w{color:#fbbf24}.log .e{color:var(--warn)}
+.shot{width:100%;border-radius:12px;border:1px solid var(--line);display:block;background:#000;aspect-ratio:16/9;object-fit:contain}
+.toggle{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid #1d1d21;gap:16px}
+.toggle:last-child{border-bottom:0}
+.toggle p{margin:2px 0 0;color:var(--mute);font-size:12.5px}
+.sw{width:44px;height:26px;border-radius:13px;background:#2c2c31;position:relative;flex:none;transition:.2s}
+.sw:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#8a8880;transition:.2s}
+.sw.on{background:#e8c04a55}.sw.on:after{left:21px;background:var(--gold)}
+.foot{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;margin-top:30px;gap:10px;flex-wrap:wrap}
+/* remote sheet */
+.sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:30}
+.sheet.on{display:flex}
+.remote{width:min(380px,100%);background:#121214;border:1px solid var(--line);border-radius:22px 22px 0 0;padding:20px 22px calc(22px + env(safe-area-inset-bottom));display:grid;gap:16px}
+@media(min-width:900px){.sheet{align-items:center}.remote{border-radius:22px}}
+.rrow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.rk{height:48px;border-radius:14px;background:#1c1c20;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;letter-spacing:.8px;color:var(--sub);text-transform:uppercase}
+.rk svg{width:18px;height:18px;color:var(--ink)}
+.rk:active{background:#2a2a30}
+.rk.pw svg{color:var(--warn)}
+.ring{width:230px;height:230px;margin:0 auto;border-radius:50%;background:#1c1c20;border:1px solid var(--line);position:relative}
+.ring button{position:absolute;width:64px;height:64px;display:flex;align-items:center;justify-content:center;color:var(--sub)}
+.ring button svg{width:22px;height:22px}
+.ring .u{top:4px;left:83px}.ring .d{bottom:4px;left:83px}.ring .l{left:4px;top:83px}.ring .r{right:4px;top:83px}
+.ring .c{left:60px;top:60px;width:110px;height:110px;border-radius:50%;background:#26262b;border:1px solid #34343a;color:var(--ink);font-size:13px;letter-spacing:1.5px}
+.ring button:active{color:var(--gold)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#1d1d21;border:1px solid var(--line);border-radius:999px;padding:10px 18px;font-size:13px;opacity:0;transition:.25s;z-index:40;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.login{max-width:380px;margin:12vh auto;padding:0 20px;text-align:center}
+.login input{width:100%;margin:18px 0 12px;padding:14px;border-radius:12px;border:1px solid var(--line);background:#111114;color:var(--ink);font:inherit}
+.scrim{display:none}
+@media(max-width:900px){
+ .app{grid-template-columns:1fr}
+ .side{position:fixed;left:0;top:0;bottom:0;width:270px;z-index:20;transform:translateX(-102%);transition:.25s;height:100%}
+ .side.open{transform:none}
+ .scrim{position:fixed;inset:0;background:#0008;z-index:19}
+ .scrim.on{display:block}
+ .menu-btn{display:flex}
+ .main{padding:14px 16px 80px}
+ .front{font-size:18px}
+ .grid,.grid3{grid-template-columns:1fr;gap:20px}
+ .big{font-size:52px}
+ .row{grid-template-columns:110px 1fr 76px}
+ .top .meta{width:100%;order:5}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="sheet" id="sheet"><div class="remote" id="remote"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+const I = {
+ logo:'<path d="M4 11.5 12 4l8 7.5V20H4z"/><path d="M9.5 20v-5h5v5"/>',
+ search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+ control:'<rect x="7" y="2.5" width="10" height="19" rx="3"/><circle cx="12" cy="8" r="1.6"/><path d="M10 13h4M10 16h4"/>',
+ metrics:'<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+ appear:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M12 3.5a8.5 8.5 0 0 1 0 17"/>',
+ home:'<path d="M4 11.5 12 4l8 7.5V20H4z"/><path d="M9.5 20v-5h5v5"/>',
+ inputs:'<path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5"/><path d="M3 12h12M11 8l4 4-4 4"/>',
+ remote:'<rect x="7" y="2.5" width="10" height="19" rx="3"/><circle cx="12" cy="8" r="2"/>',
+ saver:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+ apps:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+ picture:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8"/>',
+ audio:'<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+ privacy:'<path d="M12 3 5 6v5.5c0 4.3 3 7.7 7 9.5 4-1.8 7-5.2 7-9.5V6z"/>',
+ system:'<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+ ha:'<path d="M12 3.5 3.5 11H6v9h12v-9h2.5z"/><circle cx="12" cy="14" r="2"/>',
+ cams:'<rect x="3" y="6.5" width="13" height="11" rx="2"/><path d="m16 10.5 5-3v9l-5-3"/>',
+ server:'<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M8 7.2h.01M8 16.7h.01"/>',
+ tools:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/>',
+ menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+ vol:'<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/>',
+ power:'<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+ back:'<path d="M9 7 4 12l5 5"/><path d="M4 12h11a5 5 0 0 1 0 10h-2"/>',
+ up:'<path d="m6 15 6-6 6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',left:'<path d="m15 6-6 6 6 6"/>',right:'<path d="m9 6 6 6-6 6"/>',
+ mute:'<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',
+ play:'<path d="M7 5v14l11-7z"/>',pause:'<path d="M8 5v14M16 5v14"/>',
+ tv:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8"/>',
+ firetv:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M12 8.5c1.5 1.6 2 2.6 2 3.5a2 2 0 0 1-4 0c0-.9.5-1.9 2-3.5z"/>',
+ bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/>',
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+ refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>',
+ camera:'<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+ lock:'<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+ unlock:'<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/>',
+ box:'<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
+ wash:'<rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13" r="4.5"/>',
+ music:'<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+ kettle:'<path d="M6 9h10l-1 11H7z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H15.5"/><path d="M8 9V6.5a3 3 0 0 1 6 0V9"/>',
+ alert:'<path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4.5M12 17.2v.3"/>',
+ info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+ grid:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>',
+ dot:'<circle cx="12" cy="12" r="3"/>'
+};
+const svg = n => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (I[n] || I.dot) + '</svg>';
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const NAV = [
+ [null, [['control','Control'],['metrics','Metrics']]],
+ ['Customise', [['appear','Appearance'],['home','Home'],['inputs','Inputs'],['remote','Remote'],['saver','Screensaver'],['apps','Apps']]],
+ ['TV settings', [['picture','Picture'],['audio','Audio'],['privacy','Privacy'],['system','System']]],
+ ['Quiet Home', [['ha','Home Assistant'],['cams','Cameras'],['server','Server'],['tools','Tools']]]
+];
+const TABS = { metrics: ['Overview','Performance','Storage','Connections','System info'], tools: ['Log','Actions'] };
+
+const DEMO = location.search.indexOf('demo') >= 0;
+let KEY = ''; try { KEY = localStorage.getItem('qhKey') || ''; } catch (e) {}
+let drawer = false, S = null, page = (location.hash || '#control').slice(1), tab = {}, filter = '', hist = { load: [], mem: [] }, logLines = [], apps = null, shotUrl = '';
+
+function demoState() {
+ return { ok: true,
+  tv: { model: 'UA75BU8100KXXT', name: 'Samsung 75" BU8100', fw: 'T-KSU2EBUABC-1710.0', tizen: '6.5', ip: '192.168.1.50', uptime: 103000, load: [31.6, 31.2, 30.9], cores: 4, mhz: 1350, mem: { total: 1602412, avail: 586312 }, swap: { total: 1061792, free: 658036 }, disk: { size: 3.9, used: 2.8 }, wifi: { dbm: -50, quality: 70, ssid: 'Wi-Fi' }, firmware_lock: true, root: true },
+  qh: { version: 'Concept E · build 17', pid: 2111, paused: false, saver: false, front: 'home', uptime: 4200, rss: 133, lan: 8140, local: 8131 },
+  audio: { volume: 14, mute: false, output: 'TV speaker' },
+  picture: { brightness: 35, min: 0, max: 50 },
+  ha: { connected: true, host: '192.168.1.10', notify: 'Mailbox · 14:34', tvmode: true, dash_age: 4, events: true },
+  dash: { now: [{ icon: 'unlock', text: 'Terrace door open', warn: true }, { icon: 'music', text: 'Hits Radio (Manchester) · Teddy Swims' }], cond: 'Partly cloudy', temp: 33, slot: 'afternoon' },
+  saver: { after: 5, values: ['Outside', 'Living room', 'PM2.5', 'CO2', 'Power'], extra: ['Sunset 18:17', 'High tide 15:24'] },
+  cams: [{ label: 'Front door' }, { label: 'Garden' }, { label: 'Driveway' }, { label: 'Doorbell' }],
+  inputs: [{ n: 1, name: 'HDMI 1' }, { n: 2, name: 'Fire TV', hdmi: 2 }, { n: 3, name: 'HDMI 3' }, { n: 4, name: 'HDMI 4' }],
+  source: 'home'
+ };
+}
+
+async function api(path, body) {
+ if (DEMO) {
+  if (path === 'state') return demoState();
+  if (path === 'log') return { ok: true, lines: ['15:20:01 Lan listening on 8140', '15:20:02 HA config loaded: 5 values, 4 cards', '15:20:03 Dash rendered in 212 ms', '15:21:17 Instance: pid 2140 resumed pid 2111 (rc=0, was paused=True, back=True)', 'W 15:22:40 Cams tile front_door slow (1.8 s)'] };
+  if (path === 'apps') return { ok: true, apps: [{ id: 'com.samsung.tv.aria-video', name: 'Apple TV' }, { id: 'netflix', name: 'Netflix' }, { id: 'youtube', name: 'YouTube' }, { id: 'browser', name: 'Internet' }] };
+  return { ok: true };
+ }
+ const r = await fetch('/api/qh/web/' + path, { method: body ? 'POST' : 'GET', headers: { 'X-QH-Key': KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+ if (r.status === 401) { KEY = ''; try { localStorage.removeItem('qhKey'); } catch (e) {} render(); throw new Error('key'); }
+ return r.json();
+}
+function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); }
+async function act(a, extra, msg) { try { const r = await api('act', Object.assign({ a: a }, extra || {})); toast(r && r.ok === false ? (r.error || 'Not possible') : (msg || 'Done')); setTimeout(load, 600); } catch (e) { if (e.message !== 'key') toast('TV not reachable'); } }
+async function key(k) { if (navigator.vibrate) navigator.vibrate(8); try { const r = await api('act', { a: 'key', k: k }); if (r && r.ok === false) toast(r.error || 'Key not sent'); } catch (e) {} }
+
+const fmtUp = s => { s = s | 0; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'd ' : '') + h + 'h ' + m + 'm'; };
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const mb = kb => Math.round(kb / 1024);
+
+function frontLabel() {
+ if (!S) return '…';
+ const f = S.source || (S.qh && S.qh.front);
+ if (f === 'home') return 'Quiet Home';
+ const inp = (S.inputs || []).find(i => 'hdmi' + i.n === f || String(i.n) === String(f));
+ return inp ? inp.name : String(f || 'TV');
+}
+
+function sideHtml() {
+ let h = '<div class="brand">' + svg('logo') + '<div><b>Quiet Home</b><small>' + esc(S ? S.tv.name : 'Samsung TV') + '</small></div></div>';
+ h += '<label class="search">' + svg('search') + '<input id="flt" placeholder="Search" value="' + esc(filter) + '"></label><nav class="nav">';
+ NAV.forEach(g => {
+  const items = g[1].filter(it => !filter || it[1].toLowerCase().indexOf(filter.toLowerCase()) >= 0);
+  if (!items.length) return;
+  if (g[0]) h += '<div class="grp">' + g[0] + '</div>';
+  items.forEach(it => { h += '<a href="#' + it[0] + '" class="' + (page === it[0] ? 'on' : '') + '">' + svg(it[0] === 'appear' ? 'appear' : it[0]) + esc(it[1]) + '</a>'; });
+ });
+ return h + '</nav>';
+}
+
+function topHtml() {
+ const v = S ? S.audio.volume : '–';
+ return '<div class="top"><button class="menu-btn" id="mb">' + svg('menu') + '</button>' +
+  '<div class="front"><span class="dot' + (S && S.qh.paused && S.source === 'home' ? ' off' : '') + '"></span>' + esc(frontLabel()) + '</div>' +
+  (S && S.qh.saver ? '<span class="tag">SCREENSAVER</span>' : '') + (S && S.ha.tvmode ? '<span class="tag">TV MODE</span>' : '') +
+  '<span class="meta">' + (S ? esc(S.dash.cond + ' · ' + S.dash.temp + '°') : '') + '</span><div class="spacer"></div>' +
+  '<button class="pill" data-a="vol">' + svg(S && S.audio.mute ? 'mute' : 'vol') + esc(v) + '</button>' +
+  '<button class="pill" id="rb">' + svg('remote') + 'Remote</button></div>';
+}
+
+function tabsHtml(p) {
+ const t = TABS[p]; if (!t) return '';
+ const cur = tab[p] || t[0];
+ return '<div class="tabs">' + t.map(x => '<button data-tab="' + esc(x) + '" class="' + (x === cur ? 'on' : '') + '">' + esc(x) + '</button>').join('') + '</div>';
+}
+
+function rowBar(k, sub, p, val, cls) { return '<div class="row"><div class="k">' + k + '<small>' + sub + '</small></div><div class="bar ' + (cls || '') + '"><i style="width:' + Math.min(100, p) + '%"></i></div><div class="v">' + val + '</div></div>'; }
+function spark(arr, max) { const a = arr.slice(-48); return '<div class="spark">' + a.map(x => '<i style="height:' + Math.max(4, Math.round(x / max * 100)) + '%"></i>').join('') + '</div>'; }
+
+const P = {};
+P.control = () => {
+ const ins = (S.inputs || []).map(i => '<button class="tile' + (S.source === 'hdmi' + i.n ? ' sel' : '') + '" data-a="source" data-n="' + i.n + '">' + svg(i.hdmi ? 'firetv' : 'tv') + '<b>' + esc(i.name) + '</b><span>' + 'HDMI ' + i.n + '</span></button>').join('');
+ return '<div class="grid"><div><h2>Now on screen</h2><div class="card"><div class="lbl">Showing</div><div class="big" style="font-size:40px">' + esc(frontLabel()) + '</div><div style="margin-top:14px">' + nowChips() + '</div></div>' +
+  '<h2 style="margin-top:26px">Volume</h2><div class="card"><div class="slider"><button class="btn" data-a="key" data-k="XF86AudioMute">' + svg('mute') + '</button><input type="range" min="0" max="100" value="' + S.audio.volume + '" id="volr"><b>' + S.audio.volume + '</b></div></div></div>' +
+  '<div><h2>Quick actions</h2><div class="grid3" style="grid-template-columns:repeat(2,1fr)">' +
+  tile('home', 'Home', 'Dashboard', 'act:home') + tile('firetv', 'Fire TV', 'Watch', 'act:source:2') + tile('cams', 'Cameras', 'All live', 'act:cams') + tile('bulb', 'TV Mode', S.ha.tvmode ? 'On · lights dimmed' : 'Off', 'act:tvmode', S.ha.tvmode) + tile('saver', 'Screensaver', 'Show now', 'act:saver') + '<a class="tile" href="#apps">' + svg('apps') + '<b>Apps</b><span>Open on the TV</span></a>' +
+  '</div></div></div><div class="sec"></div><h2>Inputs</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' + ins + '</div>';
+};
+function tile(ic, t, s, a, sel) { const p = a.split(':'); return '<button class="tile' + (sel ? ' sel' : '') + '" data-a="' + p[1] + '"' + (p[2] ? ' data-n="' + p[2] + '"' : '') + '>' + svg(ic) + '<b>' + esc(t) + '</b><span>' + esc(s) + '</span></button>'; }
+function nowChips() { const n = (S.dash && S.dash.now) || []; return n.length ? n.map(c => '<span class="chip' + (c.warn ? ' w' : '') + '">' + svg(c.icon) + esc(c.text) + '</span>').join('') : '<span class="meta">Nothing going on</span>'; }
+
+P.metrics = () => {
+ const t = tab.metrics || 'Overview', tv = S.tv;
+ const memUsed = tv.mem.total - tv.mem.avail, swUsed = tv.swap.total - tv.swap.free;
+ const perf = '<h2>System</h2>' +
+  rowBar('Processor', tv.cores + ' cores · ' + Math.round(tv.mhz / 1000 * 10) / 10 + ' GHz', Math.min(100, tv.load[0] / 40 * 100), tv.load[0].toFixed(1) + '<small> load</small>', tv.load[0] > 36 ? 'w' : '') +
+  rowBar('Memory', mb(memUsed) + ' / ' + mb(tv.mem.total) + ' MB', pct(memUsed, tv.mem.total), pct(memUsed, tv.mem.total) + '<small> %</small>') +
+  rowBar('Swap', mb(swUsed) + ' / ' + mb(tv.swap.total) + ' MB zram', pct(swUsed, tv.swap.total), pct(swUsed, tv.swap.total) + '<small> %</small>', 'g') +
+  rowBar('Quiet Home', 'pid ' + S.qh.pid + ' · up ' + fmtUp(S.qh.uptime), pct(S.qh.rss, 400), S.qh.rss + '<small> MB</small>', 'g');
+ const stor = '<h2>Storage</h2><div class="lbl">App space</div><div class="big">' + (tv.disk.size - tv.disk.used).toFixed(1) + '<small>GB free</small></div><div class="meta" style="margin:8px 0 16px">' + pct(tv.disk.used, tv.disk.size) + ' % of ' + tv.disk.size + ' GB used</div><div class="bar g"><i style="width:' + pct(tv.disk.used, tv.disk.size) + '%"></i></div>';
+ const conn = '<h2>Connections</h2><div class="lbl">Wi-Fi signal</div><div class="big">' + tv.wifi.dbm + '<small>dBm</small></div><div class="kv" style="margin-top:16px"><span>Network</span><span>' + esc(tv.wifi.ssid) + '</span><span>IP</span><span>' + esc(tv.ip) + '</span><span>Quality</span><span class="' + (tv.wifi.quality > 50 ? 'ok' : 'warn') + '">' + (tv.wifi.quality > 50 ? 'Good' : 'Weak') + '</span><span>Home Assistant</span><span class="' + (S.ha.connected ? 'ok' : 'warn') + '">' + (S.ha.connected ? '● Connected' : '● Offline') + '</span></div>';
+ const info = '<h2>System info</h2><div class="kv"><span>Model</span><span>' + esc(tv.model) + '</span><span>Firmware</span><span>' + esc(tv.fw) + '</span><span>Tizen</span><span>' + esc(tv.tizen) + '</span><span>Up since</span><span>' + fmtUp(tv.uptime) + '</span><span>Quiet Home</span><span>' + esc(S.qh.version) + '</span><span>Firmware updates</span><span class="' + (tv.firmware_lock ? 'ok' : 'warn') + '">' + (tv.firmware_lock ? 'Blocked' : 'Allowed') + '</span></div>';
+ if (t === 'Performance') return '<div class="grid"><div>' + perf + '</div><div><h2>Load, last minutes</h2>' + spark(hist.load, 50) + '<h2 style="margin-top:24px">Memory used</h2>' + spark(hist.mem, 100) + '</div></div>';
+ if (t === 'Storage') return '<div class="grid"><div>' + stor + '</div></div>';
+ if (t === 'Connections') return '<div class="grid"><div>' + conn + '</div></div>';
+ if (t === 'System info') return '<div class="grid"><div>' + info + '</div></div>';
+ return '<div class="grid"><div><h2>Load</h2><div class="slider" style="align-items:flex-end"><div class="big">' + tv.load[0].toFixed(0) + '</div><div style="flex:1">' + spark(hist.load, 50) + '<div class="foot" style="margin:6px 0 0"><span>1 · 5 · 15 min: ' + tv.load.map(x => x.toFixed(1)).join(' · ') + '</span><span>' + tv.mhz / 1000 + ' GHz</span></div></div></div><div class="sec"></div>' + perf + '</div><div>' + stor + '<div class="sec"></div>' + conn + '</div></div>';
+};
+
+P.appear = () => '<div class="grid"><div><h2>Wallpaper</h2><div class="grid3" style="grid-template-columns:repeat(2,1fr)">' + ['morning', 'afternoon', 'evening', 'night'].map(s => '<div class="tile' + (S.dash.slot === s ? ' sel' : '') + '"><img src="' + (DEMO ? '' : '/api/qh/web/wallpaper?slot=' + s + '&key=' + encodeURIComponent(KEY)) + '" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#222" alt=""><b>' + s[0].toUpperCase() + s.slice(1) + '</b><span>' + (S.dash.slot === s ? 'Showing now' : 'Changes by time of day') + '</span></div>').join('') + '</div></div>' +
+ '<div><h2>Look</h2><div class="card"><div class="toggle"><div>Gold accents<p>Clock, values and focus ring</p></div><span class="sw on"></span></div><div class="toggle"><div>Glass cards<p>Blurred panels over the wallpaper</p></div><span class="sw on"></span></div><div class="toggle"><div>Evening dimming<p>Softer dashboard after sunset</p></div><span class="sw"></span></div></div><p class="meta" style="margin-top:10px">Look settings come with the next update; the wallpaper follows the time of day.</p></div></div>';
+
+P.home = () => '<div class="grid"><div><h2>Now line</h2><div class="card">' + nowChips() + '</div><h2 style="margin-top:26px">Cards</h2><div class="btns">' + ['Energy', 'Orders', 'Diesel'].map(c => '<span class="chip">' + svg('grid') + c + '</span>').join('') + '</div><h2 style="margin-top:26px">Dock</h2><div class="btns">' + ['Fire TV', 'Cameras', 'TV Mode', 'Apps'].map(c => '<span class="chip">' + svg('dot') + c + '</span>').join('') + '</div></div>' +
+ '<div><h2>Dashboard data</h2><div class="kv"><span>Source</span><span>Home Assistant template</span><span>Last update</span><span>' + S.ha.dash_age + ' s ago</span><span>Refresh</span><span>every 20 s</span></div><div class="btns" style="margin-top:18px"><button class="btn" data-a="reload">' + svg('refresh') + 'Reload dashboard</button><button class="btn" data-a="home">' + svg('home') + 'Show on TV</button></div></div></div>';
+
+P.inputs = () => '<h2>Inputs</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">' + (S.inputs || []).map(i => '<button class="tile' + (S.source === 'hdmi' + i.n ? ' sel' : '') + '" data-a="source" data-n="' + i.n + '">' + svg(i.hdmi ? 'firetv' : 'tv') + '<b>' + esc(i.name) + '</b><span>' + 'HDMI ' + i.n + '</span></button>').join('') + '</div>' +
+ '<div class="sec"></div><h2>Behaviour</h2><div class="card" style="max-width:640px"><div class="toggle"><div>Fire TV remote switches input<p>A key on the Fire TV remote jumps from Quiet Home to HDMI 2</p></div><span class="sw on"></span></div><div class="toggle"><div>Home key returns to Quiet Home<p>Warm return, no restart</p></div><span class="sw on"></span></div><div class="toggle"><div>Start on Quiet Home<p>After power on the dashboard is shown</p></div><span class="sw on"></span></div></div>';
+
+P.remote = () => '<div class="grid"><div><h2>Remote</h2><div class="card">' + remoteHtml() + '</div></div><div><h2>Tips</h2><div class="kv"><span>Phone</span><span>Add this page to your Home Screen for a remote app</span><span>Keys</span><span>Sent to the TV as real remote keys</span><span>Fire TV</span><span>Use the Fire TV remote for apps on the stick</span></div></div></div>';
+
+P.saver = () => '<div class="grid"><div><h2>Screensaver</h2><div class="card"><div class="lbl">Starts after</div><div class="big">' + S.saver.after + '<small>min idle</small></div><div class="btns" style="margin-top:18px"><button class="btn" data-a="saver">' + svg('saver') + 'Show now</button></div></div></div><div><h2>Shows</h2><div class="btns">' + S.saver.values.map(v => '<span class="chip">' + svg('dot') + esc(v) + '</span>').join('') + '</div><h2 style="margin-top:22px">Extra line</h2><div class="btns">' + S.saver.extra.map(v => '<span class="chip">' + svg('sun') + esc(v) + '</span>').join('') + '</div></div></div>';
+
+P.apps = () => { if (!apps) { api('apps').then(r => { apps = r.apps || []; render(); }).catch(() => {}); return '<p class="meta">Loading apps…</p>'; }
+ return '<h2>Apps on the TV</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">' + apps.map(a => '<button class="tile" data-a="launch" data-id="' + esc(a.id) + '">' + (a.icon && !DEMO ? '<img src="/api/qh/web/icon?id=' + encodeURIComponent(a.id) + '&key=' + encodeURIComponent(KEY) + '" style="width:44px;height:44px;border-radius:10px;object-fit:contain" alt="">' : svg('apps')) + '<b>' + esc(a.name) + '</b><span>Open on the TV</span></button>').join('') + '</div>'; };
+
+P.picture = () => '<div class="grid"><div><h2>Picture</h2><div class="card"><div class="lbl">Brightness</div><div class="slider"><input type="range" min="' + S.picture.min + '" max="' + S.picture.max + '" value="' + S.picture.brightness + '" id="brr"><b>' + S.picture.brightness + '</b></div></div><div class="btns" style="margin-top:16px"><button class="btn" data-a="key" data-k="XF86PictureMode">' + svg('picture') + 'Picture mode</button></div></div><div><h2>More</h2><p class="meta">Picture mode, colour and HDR settings open in the Samsung menu on the TV.</p><button class="btn" data-a="key" data-k="XF86SysMenu">' + svg('system') + 'Open TV settings</button></div></div>';
+
+P.audio = () => '<div class="grid"><div><h2>Volume</h2><div class="card"><div class="slider"><button class="btn" data-a="key" data-k="XF86AudioMute">' + svg('mute') + '</button><input type="range" min="0" max="100" value="' + S.audio.volume + '" id="volr2"><b>' + S.audio.volume + '</b></div></div></div><div><h2>Output</h2><div class="kv"><span>Now</span><span>' + esc(S.audio.output) + '</span><span>Mute</span><span>' + (S.audio.mute ? 'On' : 'Off') + '</span></div></div></div>';
+
+P.privacy = () => '<div class="grid"><div><h2>Samsung tracking and ads</h2><div class="card"><div class="toggle"><div>Block ad servers<p>Ads in the Samsung menus and apps, through AdGuard</p></div><span class="sw"></span></div><div class="toggle"><div>Block usage reporting<p>Viewing data and telemetry</p></div><span class="sw"></span></div><div class="toggle"><div>Block firmware updates<p>Keeps root and Quiet Home</p></div><span class="sw on"></span></div></div><p class="meta" style="margin-top:10px">Ad and tracking blocks run in AdGuard and are switched on after you confirm the list of servers.</p></div></div>';
+
+P.system = () => '<div class="grid"><div><h2>System</h2><div class="kv"><span>Model</span><span>' + esc(S.tv.model) + '</span><span>Firmware</span><span>' + esc(S.tv.fw) + '</span><span>Root</span><span class="' + (S.tv.root ? 'ok' : 'warn') + '">' + (S.tv.root ? 'Active' : 'Missing') + '</span><span>Updates</span><span class="ok">Blocked</span><span>Up since</span><span>' + fmtUp(S.tv.uptime) + '</span></div></div><div><h2>Actions</h2><div class="btns"><button class="btn" data-a="restart">' + svg('refresh') + 'Restart Quiet Home</button><button class="btn danger" data-a="poweroff" data-confirm="Turn the TV off?">' + svg('power') + 'Turn TV off</button></div></div></div>';
+
+P.ha = () => '<div class="grid"><div><h2>Home Assistant</h2><div class="card"><div class="lbl">Connection</div><div class="big" style="font-size:40px"><span class="' + (S.ha.connected ? 'ok' : 'warn') + '">●</span> ' + (S.ha.connected ? 'Connected' : 'Offline') + '</div><div class="kv" style="margin-top:16px"><span>Server</span><span>' + esc(S.ha.host) + '</span><span>Events</span><span>' + (S.ha.events ? 'Live' : 'Polling') + '</span><span>Last popup</span><span>' + esc(S.ha.notify || '–') + '</span><span>TV Mode</span><span>' + (S.ha.tvmode ? 'On' : 'Off') + '</span></div></div></div>' +
+ '<div><h2>Test</h2><div class="btns"><button class="btn" data-a="notify">' + svg('bell') + 'Send test popup</button><button class="btn" data-a="tvmode">' + svg('bulb') + 'Toggle TV Mode</button><button class="btn" data-a="reload">' + svg('refresh') + 'Reload data</button></div></div></div>';
+
+P.cams = () => '<h2>Cameras</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">' + (S.cams || []).map((c, i) => '<button class="tile" data-a="cams" data-n="' + i + '">' + svg('cams') + '<b>' + esc(c.label) + '</b><span>Show on TV</span></button>').join('') + '</div><div class="btns" style="margin-top:18px"><button class="btn" data-a="cams">' + svg('grid') + 'All cameras on TV</button></div>';
+
+P.server = () => '<div class="grid"><div><h2>Server</h2><div class="kv"><span>TV address</span><span>' + esc(S.tv.ip) + '</span><span>This page</span><span>port ' + S.qh.lan + ', key protected</span><span>Dashboard</span><span>127.0.0.1:' + S.qh.local + ' (TV only)</span><span>Process</span><span>pid ' + S.qh.pid + ' · ' + S.qh.rss + ' MB</span><span>Version</span><span>' + esc(S.qh.version) + '</span></div></div><div><h2>Key</h2><p class="meta">This phone keeps the key until you sign out.</p><button class="btn" id="logout">' + svg('lock') + 'Sign out on this device</button></div></div>';
+
+P.tools = () => { const t = tab.tools || 'Log';
+ if (t === 'Log') { if (!logLines.length) api('log').then(r => { logLines = r.lines || []; render(); }).catch(() => {});
+  return '<div class="btns" style="margin-bottom:12px"><button class="btn" data-a="logrefresh">' + svg('refresh') + 'Refresh</button></div><div class="log">' + (logLines.length ? logLines.map(l => '<div class="' + (/\[ERROR\]/.test(l) ? 'e' : /\[WARN\]/.test(l) ? 'w' : '') + '">' + esc(l) + '</div>').join('') : 'Loading…') + '</div>'; }
+ if (t === 'Actions') return '<div class="btns"><button class="btn" data-a="restart">' + svg('refresh') + 'Restart Quiet Home</button><button class="btn" data-a="reload">' + svg('refresh') + 'Reload dashboard</button><button class="btn" data-a="notify">' + svg('bell') + 'Test popup</button><button class="btn" data-a="saver">' + svg('saver') + 'Screensaver</button></div>';
+ return ''; };
+
+function remoteHtml() {
+ return '<div class="rrow"><button class="rk pw" data-k="XF86PowerOff" data-confirm="Turn the TV off?">' + svg('power') + '</button><button class="rk" data-k="XF86Exit">Exit</button><button class="rk" data-k="XF86Source">Input</button><button class="rk" data-k="XF86SysMenu">Menu</button></div>' +
+  '<div class="ring"><button class="u" data-k="Up">' + svg('up') + '</button><button class="l" data-k="Left">' + svg('left') + '</button><button class="c" data-k="Return">OK</button><button class="r" data-k="Right">' + svg('right') + '</button><button class="d" data-k="Down">' + svg('down') + '</button></div>' +
+  '<div class="rrow"><button class="rk" data-k="XF86Back">' + svg('back') + '</button><button class="rk" data-k="XF86Home">' + svg('home') + '</button><button class="rk" data-k="XF86AudioMute">' + svg('mute') + '</button><button class="rk" data-k="XF86PlayBack">' + svg('play') + '</button></div>' +
+  '<div class="rrow"><button class="rk" data-k="XF86AudioLowerVolume">' + svg('minus') + '</button><button class="rk" style="pointer-events:none">Vol</button><button class="rk" data-k="XF86AudioRaiseVolume">' + svg('plus') + '</button><button class="rk" data-a="source" data-n="2">Fire</button></div>';
+}
+
+function render() {
+ const root = document.getElementById('root');
+ if (!DEMO && !KEY) { root.innerHTML = '<div class="login">' + svg('logo').replace('<svg', '<svg style="width:40px;height:40px;color:var(--gold)"') + '<h1 style="font-weight:400">Quiet Home</h1><p class="meta">Enter the LAN key of your TV once. It stays on this device.</p><input id="k" type="password" placeholder="LAN key" autocomplete="current-password"><button class="btn" id="kgo" style="width:100%;justify-content:center">Connect</button></div>'; document.getElementById('kgo').onclick = () => { KEY = document.getElementById('k').value.trim(); try { localStorage.setItem('qhKey', KEY); } catch (e) {} load(); }; return; }
+ if (!S) { root.innerHTML = '<div class="login"><p class="meta">Connecting to the TV…</p></div>'; return; }
+ const ae = document.activeElement, fid = ae && ae.id, fv = fid === 'flt' ? ae.selectionStart : null;
+ if (ae && ae.type === 'range') return; // do not re-render while dragging a slider
+ const body = (P[page] || P.control)();
+ root.innerHTML = '<div class="app"><aside class="side' + (drawer ? ' open' : '') + '" id="side">' + sideHtml() + '</aside><div class="scrim' + (drawer ? ' on' : '') + '" id="scrim"></div><main class="main">' + topHtml() + tabsHtml(page) + body + '<div class="foot"><span>' + esc(S.tv.model) + '</span><span>' + esc(S.tv.ip) + ' · ' + esc(S.qh.version) + '</span></div></main></div>';
+ if (fid === 'flt') { const f = document.getElementById('flt'); f.focus(); f.setSelectionRange(fv, fv); }
+ wire();
+}
+
+function openRemote() { document.getElementById('remote').innerHTML = remoteHtml(); document.getElementById('sheet').classList.add('on'); }
+function wire() {
+ const g = id => document.getElementById(id);
+ g('flt').oninput = e => { filter = e.target.value; render(); };
+ g('mb').onclick = () => { drawer = true; g('side').classList.add('open'); g('scrim').classList.add('on'); };
+ g('scrim').onclick = () => { drawer = false; g('side').classList.remove('open'); g('scrim').classList.remove('on'); };
+ g('rb').onclick = openRemote;
+ ['volr', 'volr2'].forEach(id => { const r = g(id); if (r) { r.oninput = () => { r.nextElementSibling.textContent = r.value; }; r.onchange = () => act('volume', { v: +r.value }, 'Volume ' + r.value); } });
+ const br = g('brr'); if (br) { br.oninput = () => { br.nextElementSibling.textContent = br.value; }; br.onchange = () => act('brightness', { v: +br.value }, 'Brightness ' + br.value); }
+ const lo = g('logout'); if (lo) lo.onclick = () => { try { localStorage.removeItem('qhKey'); } catch (e) {} KEY = ''; S = null; render(); };
+}
+document.addEventListener('click', e => {
+ const t = e.target.closest('[data-tab],[data-a],[data-k],#sheet');
+ if (!t) return;
+ if (t.id === 'sheet') { if (e.target.id === 'sheet') t.classList.remove('on'); return; }
+ if (t.dataset.tab) { tab[page] = t.dataset.tab; render(); return; }
+ if (t.dataset.confirm && !confirm(t.dataset.confirm)) return;
+ if (t.dataset.k) { key(t.dataset.k); return; }
+ const a = t.dataset.a;
+ if (a === 'vol') { openRemote(); return; }
+ if (a === 'logrefresh') { logLines = []; render(); return; }
+ if (a === 'shot') { toast('Taking screenshot…'); fetch('/api/qh/web/shot?t=' + Date.now(), { headers: { 'X-QH-Key': KEY } }).then(r => r.ok ? r.blob() : null).then(b => { if (b) { shotUrl = URL.createObjectURL(b); render(); } else toast('No screenshot'); }).catch(() => toast('No screenshot')); return; }
+ const extra = {}; if (t.dataset.n != null) extra.n = +t.dataset.n; if (t.dataset.id) extra.id = t.dataset.id;
+ const msgs = { home: 'Quiet Home on TV', source: 'Input switched', cams: 'Cameras on TV', tvmode: 'TV Mode toggled', saver: 'Screensaver on', screenoff: 'Screen off', notify: 'Popup sent', reload: 'Reloaded', restart: 'Restarting…', launch: 'App started', poweroff: 'TV off' };
+ act(a, extra, msgs[a]);
+});
+window.addEventListener('hashchange', () => { page = (location.hash || '#control').slice(1); drawer = false; render(); window.scrollTo(0, 0); });
+
+async function load() {
+ try {
+  const r = await api('state'); if (!r || r.ok === false) return;
+  S = r; hist.load.push(S.tv.load[0]); hist.mem.push(pct(S.tv.mem.total - S.tv.mem.avail, S.tv.mem.total));
+  if (hist.load.length > 60) { hist.load.shift(); hist.mem.shift(); }
+  if (DEMO && hist.load.length < 40) { for (let i = 0; i < 40; i++) { hist.load.unshift(28 + Math.random() * 8); hist.mem.unshift(60 + Math.random() * 10); } }
+  render();
+ } catch (e) { if (e.message !== 'key' && !S) { document.getElementById('root').innerHTML = '<div class="login"><p class="meta">TV not reachable. Is it on and in the same network?</p></div>'; } }
+}
+render(); load(); setInterval(() => { if (!document.hidden && (KEY || DEMO)) load(); }, 5000);
+</script>
+</body>
+</html>

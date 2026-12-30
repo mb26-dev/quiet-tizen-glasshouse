@@ -53,6 +53,7 @@ public sealed class HaConfig
     [JsonPropertyName("status_template")] public string StatusTemplate { get; set; } = "";
     [JsonPropertyName("saver_template")] public string SaverTemplate { get; set; } = "";
     [JsonPropertyName("dash_template")] public string DashTemplate { get; set; } = "";   // must render one JSON object
+    [JsonPropertyName("tv_remote")] public string TvRemote { get; set; } = "";       // HA remote entity of this TV (Samsung Smart TV integration), used by the phone page
     [JsonPropertyName("fuel_history")] public string FuelHistory { get; set; } = "";  // statistic id, 30 daily means for the fuel card sparkline
     [JsonPropertyName("controls")] public List<string> Controls { get; set; } = new List<string>(); // extra entities the dashboard may toggle
 }

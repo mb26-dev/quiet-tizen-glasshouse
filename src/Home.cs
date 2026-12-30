@@ -74,6 +74,41 @@ public sealed class QuietHome : NUIApplication
  TvNotify tvNotify;
  // --- LAN API (port 8140): Fire TV key relay + Home Assistant notifications ---
  volatile bool fireTvKeySeen, saverRequested; bool appPaused; Tizen.NUI.Timer lanPump;
+ long webCacheAt;
+ void WebPump()
+ {
+  try{
+   WebAdmin.Paused=appPaused;WebAdmin.Saver=dimmed;WebAdmin.LastSource=lastSource>0?lastSource:2;
+   if(Environment.TickCount64-webCacheAt>2000){
+    webCacheAt=Environment.TickCount64;
+    try{if(NativeCapabilities.GetMasterVolume(out int v))WebAdmin.Volume=v;}catch{}
+    try{if(NativeCapabilities.GetItemValue("brightness",out var bn,out var bv))WebAdmin.Brightness=bv;WebAdmin.BrMin=brightnessMin;WebAdmin.BrMax=brightnessMax;}catch{}
+   }
+   while(WebAdmin.Queue.TryDequeue(out var o))WebAct(o);
+  }catch(Exception ex){DebugLog.Warn("Web","pump failed",ex);}
+ }
+ static int WebInt(Dictionary<string,object> o,string k,int d){try{return o.TryGetValue(k,out var v)&&v!=null?(int)Math.Round(Convert.ToDouble(v,CultureInfo.InvariantCulture)):d;}catch{return d;}}
+ void WebFront(){ if(appPaused){try{aul_resume_pid(System.Diagnostics.Process.GetCurrentProcess().Id);}catch{}} lastActivityAt=Environment.TickCount64; if(dimmed)Undim(); }
+ void WebAct(Dictionary<string,object> o)
+ {
+  string a=Convert.ToString(o["a"]);
+  DebugLog.Info("Web","action "+a);
+  switch(a){
+   case "volume": try{NativeCapabilities.SetMasterVolume(Math.Max(0,Math.Min(100,WebInt(o,"v",10))));}catch(Exception ex){DebugLog.Warn("Web","volume failed",ex);} webCacheAt=0; break;
+   case "brightness": try{NativeCapabilities.SetItemValue("brightness",WebInt(o,"v",30).ToString(CultureInfo.InvariantCulture));}catch(Exception ex){DebugLog.Warn("Web","brightness failed",ex);} webCacheAt=0; break;
+   case "source": { int n=WebInt(o,"n",2); if(n>=1&&n<=4){StopAutoReturn();BringSourceForeground(n);} break; }
+   case "home": WebFront(); break;
+   case "saver": if(!appPaused&&web!=null){dimmed=false;Dim();} break;
+   case "cams": WebFront(); GlasshouseHa.OpenCamerasRequested=true; break;
+   case "tvmode": GlasshouseHa.Act(new Dictionary<string,object>{["id"]="script.tv_mode_toggle",["action"]="toggle"}); break;
+   case "notify": TvNotify.Pending="{\"title\":\"Quiet Home\",\"message\":\"Test from the phone page\",\"timeout\":8}"; WebAdmin.LastNotify="Test · "+DateTime.Now.ToString("HH:mm"); break;
+   case "reload": web?.Eval("location.reload()"); break;
+   case "poweroff": WebAdmin.Key("XF86PowerOff"); break;
+   case "restart": {
+    try{var p=new System.Diagnostics.Process();p.StartInfo.FileName="/bin/sh";p.StartInfo.Arguments="-c \"sleep 3; app_launcher -s com.samsung.tv.weather-viewer\"";p.StartInfo.UseShellExecute=false;p.StartInfo.CreateNoWindow=true;p.Start();}catch{}
+    DebugLog.Info("Web","restart requested");Environment.Exit(0);break; }
+  }
+ }
  void StartLanApi()
  {
   try{
@@ -84,12 +119,31 @@ public sealed class QuietHome : NUIApplication
      case "/api/qh/notify": TvNotify.Pending=string.IsNullOrWhiteSpace(body)?"{}":body; return "{\"ok\":true}";
      case "/api/qh/saver": saverRequested=true; return "{\"ok\":true}";
      case "/api/qh/ping": return "{\"ok\":true,\"paused\":"+(appPaused?"true":"false")+"}";
+     case "/api/qh/web/state": return WebAdmin.State();
+     case "/api/qh/web/log": return WebAdmin.Log();
+     case "/api/qh/web/apps": return WebAdmin.Apps();
+     case "/api/qh/web/act": {
+      var o=GlasshouseBackend.ParseObject(body);
+      if(o==null||!o.ContainsKey("a"))return "{\"ok\":false,\"error\":\"no action\"}";
+      string a=Convert.ToString(o["a"]);
+      if(a=="key"){string err=WebAdmin.Key(o.TryGetValue("k",out var kk)?Convert.ToString(kk):"");return err==null?"{\"ok\":true}":"{\"ok\":false,\"error\":\""+err+"\"}";}
+      if(a=="launch")return WebAdmin.Launch(o.TryGetValue("id",out var li)?Convert.ToString(li):"");
+      WebAdmin.Queue.Enqueue(o);return "{\"ok\":true}";
+     }
     }
     return "{\"ok\":false,\"error\":\"unknown\"}";
+   };
+   LanApi.WebRoot=Root+"web/admin/";
+   WebAdmin.WallDir=Root.TrimEnd('/');
+   LanApi.BinHandler=(path,query)=>{
+    if(path=="/api/qh/web/icon"){string ic="";foreach(var part in (query??"").TrimStart('?').Split('&'))if(part.StartsWith("id="))ic=Uri.UnescapeDataString(part.Substring(3));return WebAdmin.Icon(ic);}
+    if(path=="/api/qh/web/wallpaper"){string sl="";foreach(var part in (query??"").TrimStart('?').Split('&'))if(part.StartsWith("slot="))sl=Uri.UnescapeDataString(part.Substring(5));return WebAdmin.Wallpaper(sl);}
+    return null;
    };
    LanApi.Start();
    lanPump=new Tizen.NUI.Timer(150);
    lanPump.Tick+=(s,e)=>{
+    WebPump();
     if(saverRequested){saverRequested=false;if(!appPaused&&web!=null){dimmed=false;Dim();}}
     if(fireTvKeySeen){
      fireTvKeySeen=false;

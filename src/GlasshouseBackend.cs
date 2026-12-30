@@ -164,7 +164,7 @@ public sealed class GlasshouseBackend
         try { return File.Exists(file) ? ParseObject(File.ReadAllText(file)) : null; } catch { return null; }
     }
 
-    static Dictionary<string, object> ParseObject(string json)
+    internal static Dictionary<string, object> ParseObject(string json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
         using (var doc = JsonDocument.Parse(json))

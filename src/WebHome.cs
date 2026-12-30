@@ -173,6 +173,8 @@ public static class LanApi
     static HttpListener listener;
     public static string Key = "";
     public static Func<string, string, string> Handler; // (path, body) -> json, runs on the listener thread
+    public static string WebRoot;                        // folder with the phone web page (admin/index.html)
+    public static Func<string, string, (int, string, byte[])?> BinHandler; // (path, query) -> image etc., or null
 
     public static void Start()
     {
@@ -222,20 +224,35 @@ public static class LanApi
         {
             string path = req.Url.AbsolutePath;
             string key = req.Headers["X-QH-Key"] ?? req.QueryString["key"];
-            if (!path.StartsWith("/api/qh/")) { status = 404; json = "{\"ok\":false}"; }
+            if (req.HttpMethod == "GET" && (path == "/" || path == "/index.html") && WebRoot != null)
+            {
+                // the phone page itself holds no data, so it is served without the key
+                string f = System.IO.Path.Combine(WebRoot, "index.html");
+                if (File.Exists(f)) { Send(res, 200, "text/html; charset=utf-8", File.ReadAllBytes(f), true); return; }
+                status = 404; json = "{\"ok\":false}";
+            }
+            else if (!path.StartsWith("/api/qh/")) { status = 404; json = "{\"ok\":false}"; }
             else if (!SameKey(key, Key)) { status = 401; json = "{\"ok\":false,\"error\":\"key\"}"; }
             else
             {
+                (int, string, byte[])? bin = null;
+                if (BinHandler != null && path.StartsWith("/api/qh/web/")) bin = BinHandler(path, req.Url.Query);
+                if (bin.HasValue) { Send(res, bin.Value.Item1, bin.Value.Item2, bin.Value.Item3, true); return; }
                 string body = "";
                 if (req.HasEntityBody) using (var sr = new StreamReader(req.InputStream, Encoding.UTF8)) body = sr.ReadToEnd();
                 json = Handler != null ? Handler(path, body) : "{\"ok\":false}";
             }
         }
         catch (Exception ex) { status = 500; json = "{\"ok\":false}"; DebugLog.Warn("Lan", "request failed: " + ex.Message); }
+        Send(res, status, "application/json", Encoding.UTF8.GetBytes(json), false);
+    }
+
+    static void Send(HttpListenerResponse res, int status, string type, byte[] data, bool noCache)
+    {
         try
         {
-            var data = Encoding.UTF8.GetBytes(json);
-            res.StatusCode = status; res.ContentType = "application/json"; res.ContentLength64 = data.Length;
+            res.StatusCode = status; res.ContentType = type; res.ContentLength64 = data.Length;
+            if (noCache) res.Headers["Cache-Control"] = "no-store";
             res.OutputStream.Write(data, 0, data.Length);
         }
         catch { }

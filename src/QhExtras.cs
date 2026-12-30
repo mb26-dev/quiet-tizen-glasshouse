@@ -55,6 +55,7 @@ public static class QhExtras
 
     // ---- TV dashboard data: one JSON object rendered by HA from dash_template, kept 15 s
     static string dashJson = null; static DateTime dashAt = DateTime.MinValue; static volatile bool dashBusy;
+    public static int DashAge => dashAt == DateTime.MinValue ? -1 : (int)(DateTime.UtcNow - dashAt).TotalSeconds;
     public static string DashJson()
     {
         string tpl = HomeAssistant.Config?.DashTemplate;
@@ -157,4 +158,227 @@ public static class QhExtras
                 });
         return new Dictionary<string, object> { ["ok"] = true, ["cameras"] = list };
     }
+}
+
+// ---- Web admin page (phone browser, LAN port 8140): state, log, apps, screenshot. ----
+// Everything here runs on the LAN listener thread; actions that touch the UI go through Queue
+// and are carried out by Home's LAN pump on the UI thread.
+public static class WebAdmin
+{
+    public static readonly System.Collections.Concurrent.ConcurrentQueue<Dictionary<string, object>> Queue = new System.Collections.Concurrent.ConcurrentQueue<Dictionary<string, object>>();
+    // filled by the UI thread every few seconds
+    public static volatile int Volume = -1; public static volatile bool Paused, Saver;
+    public static volatile int LastSource = 2; public static volatile string Brightness = ""; public static double BrMin = 0, BrMax = 50;
+    public static volatile string LastNotify = "";
+    public static string WallDir;
+    static readonly DateTime started = DateTime.UtcNow;
+    static readonly string build = BuildStamp();
+
+    static string BuildStamp()
+    {
+        try { var f = typeof(WebAdmin).Assembly.Location; return "build " + System.IO.File.GetLastWriteTime(f).ToString("dd.MM. HH:mm", CultureInfo.InvariantCulture); } catch { return "build ?"; }
+    }
+
+    static Dictionary<string, long> MemInfo()
+    {
+        var d = new Dictionary<string, long>();
+        try { foreach (var l in System.IO.File.ReadAllLines("/proc/meminfo")) { var p = l.Split(new[] { ':', ' ' }, StringSplitOptions.RemoveEmptyEntries); if (p.Length >= 2 && long.TryParse(p[1], out var v)) d[p[0]] = v; } } catch { }
+        return d;
+    }
+    static string Read(string f) { try { return System.IO.File.ReadAllText(f).Trim(); } catch { return ""; } }
+    static long Rss()
+    {
+        try { foreach (var l in System.IO.File.ReadAllLines("/proc/self/status")) if (l.StartsWith("VmRSS:")) { var p = l.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries); return long.Parse(p[1]) / 1024; } } catch { }
+        return 0;
+    }
+    static string Ip()
+    {
+        try
+        {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                foreach (var a in ni.GetIPProperties().UnicastAddresses)
+                    if (a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a.Address)) return a.Address.ToString();
+        }
+        catch { }
+        return "";
+    }
+
+    public static string State()
+    {
+        var mi = MemInfo();
+        var la = Read("/proc/loadavg").Split(' ');
+        double L(int i) => la.Length > i && double.TryParse(la[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
+        double up = 0; double.TryParse(Read("/proc/uptime").Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out up);
+        int mhz = 0; int.TryParse(Read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"), out mhz); mhz /= 1000;
+        int dbm = 0, quality = 0;
+        try { foreach (var l in System.IO.File.ReadAllLines("/proc/net/wireless")) if (l.Contains(":") && l.Trim().StartsWith("wlan")) { var p = l.Split(new[] { ' ', ':' }, StringSplitOptions.RemoveEmptyEntries); quality = (int)double.Parse(p[2].TrimEnd('.'), CultureInfo.InvariantCulture); int lv = (int)double.Parse(p[3].TrimEnd('.'), CultureInfo.InvariantCulture); dbm = lv > 127 ? lv - 256 : lv; quality = Math.Max(0, Math.Min(100, 2 * (dbm + 100))); } } catch { }
+        double dsize = 0, dused = 0;
+        try { var di = new System.IO.DriveInfo("/opt"); dsize = di.TotalSize / 1e9; dused = (di.TotalSize - di.AvailableFreeSpace) / 1e9; } catch { }
+        var cfg = HomeAssistant.Config;
+        string host = ""; try { host = new Uri(cfg?.Url ?? "").Host; } catch { }
+        var cams = new List<object>(); if (cfg?.Cameras != null) foreach (var c in cfg.Cameras) cams.Add(new Dictionary<string, object> { ["label"] = c.Label ?? c.Tile });
+        var vals = new List<object>(); if (cfg?.Values != null) foreach (var v in cfg.Values) vals.Add(v.Label ?? v.Entity);
+        bool tvmode = false; string cond = ""; object temp = null; var now = new List<object>();
+        try
+        {
+            var dj = QhExtras.DashJson();
+            using (var doc = JsonDocument.Parse(dj))
+                if (doc.RootElement.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object)
+                {
+                    if (d.TryGetProperty("tvmode", out var t)) tvmode = t.ValueKind == JsonValueKind.True;
+                    if (d.TryGetProperty("cond", out var c) && c.ValueKind == JsonValueKind.String) cond = c.GetString();
+                    if (d.TryGetProperty("temp", out var tp) && tp.ValueKind == JsonValueKind.Number) temp = Math.Round(tp.GetDouble());
+                    if (d.TryGetProperty("now", out var n) && n.ValueKind == JsonValueKind.Array)
+                        foreach (var x in n.EnumerateArray()) now.Add(new Dictionary<string, object> { ["icon"] = x.TryGetProperty("icon", out var i) ? i.GetString() : "dot", ["text"] = x.TryGetProperty("text", out var tx) ? tx.GetString() : "", ["warn"] = x.TryGetProperty("warn", out var w) && w.ValueKind == JsonValueKind.True });
+                }
+        }
+        catch { }
+        int hour = DateTime.Now.Hour; string slot = hour >= 5 && hour < 11 ? "morning" : hour >= 11 && hour < 17 ? "afternoon" : hour >= 17 && hour < 20 ? "evening" : "night";
+        if (devCache == null) { try { Apps(); } catch { } }
+        var inputs = devCache ?? new List<object> { new Dictionary<string, object> { ["n"] = 1, ["name"] = "HDMI 1" }, new Dictionary<string, object> { ["n"] = 2, ["name"] = "HDMI 2" }, new Dictionary<string, object> { ["n"] = 3, ["name"] = "HDMI 3" }, new Dictionary<string, object> { ["n"] = 4, ["name"] = "HDMI 4" } };
+        double.TryParse(Brightness, NumberStyles.Float, CultureInfo.InvariantCulture, out var br);
+        var o = new Dictionary<string, object>
+        {
+            ["ok"] = true,
+            ["source"] = Paused ? "hdmi" + LastSource : "home",
+            ["inputs"] = inputs,
+            ["tv"] = new Dictionary<string, object>
+            {
+                ["model"] = "UA75BU8100KXXT", ["name"] = "Samsung 75\" BU8100", ["fw"] = Read("/etc/version") is var fv && fv.Length > 0 && fv.Length < 40 ? fv : "T-KSU2EBUABC", ["tizen"] = "6.5",
+                ["ip"] = Ip(), ["uptime"] = (long)up, ["load"] = new[] { L(0), L(1), L(2) }, ["cores"] = Environment.ProcessorCount, ["mhz"] = mhz,
+                ["mem"] = new Dictionary<string, object> { ["total"] = mi.TryGetValue("MemTotal", out var mt) ? mt : 0, ["avail"] = mi.TryGetValue("MemAvailable", out var ma) ? ma : 0 },
+                ["swap"] = new Dictionary<string, object> { ["total"] = mi.TryGetValue("SwapTotal", out var st) ? st : 0, ["free"] = mi.TryGetValue("SwapFree", out var sf) ? sf : 0 },
+                ["disk"] = new Dictionary<string, object> { ["size"] = Math.Round(dsize, 1), ["used"] = Math.Round(dused, 1) },
+                ["wifi"] = new Dictionary<string, object> { ["dbm"] = dbm, ["quality"] = quality, ["ssid"] = "Wi-Fi" },
+                ["firmware_lock"] = true, ["root"] = true
+            },
+            ["qh"] = new Dictionary<string, object> { ["version"] = build, ["pid"] = System.Diagnostics.Process.GetCurrentProcess().Id, ["paused"] = Paused, ["saver"] = Saver, ["uptime"] = (long)(DateTime.UtcNow - started).TotalSeconds, ["rss"] = Rss(), ["lan"] = LanApi.Port, ["local"] = WebHomeServer.Port },
+            ["audio"] = new Dictionary<string, object> { ["volume"] = Volume < 0 ? 0 : Volume, ["mute"] = false, ["output"] = "TV speaker" },
+            ["picture"] = new Dictionary<string, object> { ["brightness"] = br, ["min"] = BrMin, ["max"] = BrMax },
+            ["ha"] = new Dictionary<string, object> { ["connected"] = string.IsNullOrEmpty(HomeAssistant.LastError), ["host"] = host, ["notify"] = LastNotify, ["tvmode"] = tvmode, ["dash_age"] = QhExtras.DashAge, ["events"] = true },
+            ["dash"] = new Dictionary<string, object> { ["now"] = now, ["cond"] = cond, ["temp"] = temp, ["slot"] = slot },
+            ["saver"] = new Dictionary<string, object> { ["after"] = 5, ["values"] = vals, ["extra"] = SaverLines() },
+            ["cams"] = cams
+        };
+        return JsonSerializer.Serialize(o);
+    }
+
+    static List<object> SaverLines()
+    {
+        var l = new List<object>();
+        try { if (QhExtras.Saver() is Dictionary<string, object> s && s.TryGetValue("items", out var x) && x is System.Collections.IEnumerable e) foreach (var it in e) if (it is Dictionary<string, object> d && d.TryGetValue("text", out var t)) l.Add(t); } catch { }
+        return l;
+    }
+
+    public static string Log()
+    {
+        var all = DebugLog.GetAll(); int from = Math.Max(0, all.Count - 250);
+        return JsonSerializer.Serialize(new Dictionary<string, object> { ["ok"] = true, ["lines"] = all.GetRange(from, all.Count - from) });
+    }
+
+    static string appsJson; static DateTime appsAt; static List<object> devCache;
+    public static string Apps()
+    {
+        if (appsJson != null && (DateTime.UtcNow - appsAt).TotalMinutes < 5) return appsJson;
+        var list = new List<object>(); var devs = new List<object>();
+        try
+        {
+            using (var doc = JsonDocument.Parse(Local("/api/home/catalogue")))
+            {
+                var r = doc.RootElement;
+                if (r.TryGetProperty("apps", out var a))
+                    foreach (var x in a.EnumerateArray())
+                        list.Add(new Dictionary<string, object> { ["id"] = x.GetProperty("id").GetString(), ["name"] = x.TryGetProperty("title", out var t) ? t.GetString() : "", ["icon"] = x.TryGetProperty("icon", out var ic) && ic.ValueKind == JsonValueKind.String });
+                if (r.TryGetProperty("devices", out var d))
+                    foreach (var x in d.EnumerateArray())
+                    {
+                        int port = x.TryGetProperty("port", out var pp) && pp.ValueKind == JsonValueKind.Number ? pp.GetInt32() : 0;
+                        if (port > 0) devs.Add(new Dictionary<string, object> { ["n"] = port, ["name"] = x.TryGetProperty("name", out var nn) ? nn.GetString() : "HDMI " + port, ["hdmi"] = port });
+                    }
+            }
+        }
+        catch (Exception ex) { DebugLog.Warn("Web", "catalogue failed", ex); }
+        if (devs.Count > 0) devCache = devs;
+        appsJson = JsonSerializer.Serialize(new Dictionary<string, object> { ["ok"] = true, ["apps"] = list }); appsAt = DateTime.UtcNow;
+        return appsJson;
+    }
+
+    public static (int, string, byte[]) Shot()
+    {
+        try
+        {
+            string f = "/tmp/qh-web-shot.png";
+            try { System.IO.File.Delete(f); } catch { }
+            var p = new System.Diagnostics.Process();
+            p.StartInfo.FileName = "enlightenment_info"; p.StartInfo.Arguments = "-dump_screen -p /tmp/ -n qh-web-shot.png"; p.StartInfo.UseShellExecute = false; p.StartInfo.CreateNoWindow = true;
+            p.StartInfo.RedirectStandardOutput = true; p.StartInfo.RedirectStandardError = true;
+            p.Start(); p.WaitForExit(10000);
+            for (int i = 0; i < 20 && !System.IO.File.Exists(f); i++) Thread.Sleep(150);
+            if (System.IO.File.Exists(f)) return (200, "image/png", System.IO.File.ReadAllBytes(f));
+        }
+        catch (Exception ex) { DebugLog.Warn("Web", "screenshot failed", ex); }
+        return (500, "text/plain", System.Text.Encoding.UTF8.GetBytes("no screenshot"));
+    }
+
+    public static (int, string, byte[]) Wallpaper(string slot)
+    {
+        foreach (var s in new[] { "morning", "afternoon", "evening", "night" })
+            if (s == slot)
+            {
+                string f = System.IO.Path.Combine(WallDir ?? "", "wall-" + s + ".jpg");
+                if (System.IO.File.Exists(f)) return (200, "image/jpeg", System.IO.File.ReadAllBytes(f));
+            }
+        return (404, "text/plain", new byte[0]);
+    }
+
+    static readonly Dictionary<string, string> KeyMap = new Dictionary<string, string>
+    {
+        ["Up"] = "KEY_UP", ["Down"] = "KEY_DOWN", ["Left"] = "KEY_LEFT", ["Right"] = "KEY_RIGHT", ["Return"] = "KEY_ENTER",
+        ["XF86Back"] = "KEY_RETURN", ["XF86Home"] = "KEY_HOME", ["XF86AudioMute"] = "KEY_MUTE", ["XF86AudioRaiseVolume"] = "KEY_VOLUP",
+        ["XF86AudioLowerVolume"] = "KEY_VOLDOWN", ["XF86PowerOff"] = "KEY_POWER", ["XF86Source"] = "KEY_SOURCE", ["XF86SysMenu"] = "KEY_MENU",
+        ["XF86PlayBack"] = "KEY_PLAY", ["XF86Pause"] = "KEY_PAUSE", ["XF86PictureMode"] = "KEY_PMODE", ["XF86Exit"] = "KEY_EXIT", ["XF86Info"] = "KEY_INFO"
+    };
+    // Remote keys go through Home Assistant's Samsung TV integration: the app itself may not inject keys.
+    public static string Key(string k)
+    {
+        string remote = HomeAssistant.Config?.TvRemote;
+        if (string.IsNullOrEmpty(remote)) return "no tv_remote in the config";
+        if (k == null || !KeyMap.TryGetValue(k, out var code)) return "unknown key";
+        Task.Run(async () =>
+        {
+            try { await HomeAssistant.CallServiceAsync("remote", "send_command", new Dictionary<string, object> { ["entity_id"] = remote, ["command"] = code }).ConfigureAwait(false); }
+            catch (Exception ex) { DebugLog.Warn("Web", "key " + code + " failed", ex); }
+        });
+        return null;
+    }
+
+    static string Local(string path, string post = null)
+    {
+        using (var c = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) })
+        {
+            string url = "http://127.0.0.1:" + WebHomeServer.Port + path;
+            if (post == null) return c.GetStringAsync(url).GetAwaiter().GetResult();
+            var r = c.PostAsync(url, new System.Net.Http.StringContent(post, System.Text.Encoding.UTF8, "application/json")).GetAwaiter().GetResult();
+            return r.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+        }
+    }
+    public static string Launch(string id)
+    {
+        try { return Local("/api/home/open", JsonSerializer.Serialize(new Dictionary<string, object> { ["kind"] = "app", ["id"] = id ?? "" })); }
+        catch (Exception ex) { DebugLog.Warn("Web", "launch failed", ex); return "{\"ok\":false,\"error\":\"launch failed\"}"; }
+    }
+    public static (int, string, byte[]) Icon(string id)
+    {
+        try
+        {
+            using (var c = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) })
+            {
+                var r = c.GetAsync("http://127.0.0.1:" + WebHomeServer.Port + "/api/home/icon?id=" + Uri.EscapeDataString(id ?? "")).GetAwaiter().GetResult();
+                var b = r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+                return ((int)r.StatusCode, r.Content.Headers.ContentType?.ToString() ?? "image/png", b);
+            }
+        }
+        catch { return (404, "text/plain", new byte[0]); }
+    }
+
 }

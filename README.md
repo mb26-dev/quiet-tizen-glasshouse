@@ -14,6 +14,7 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 - **TV dashboard.** A full screen Home Assistant home page: clock and weather, a "now" line that only shows what is going on (doors open, washer progress and minutes left, mail waiting, what the speaker plays, kettle temperature while heating), three cards for energy and bill, parcels and fuel price with a 30 day trend, and four buttons: Fire TV, Cameras, TV Mode and Apps. All data comes from one Jinja template that HA renders, so you decide what goes in. Without a `dash_template` the Glasshouse home below is shown as before.
 - **TV Mode.** One button dims the living room down to the TV lights, a second press brings the lights back the way they were (an HA script, example included).
 - **Cameras.** A camera page with live MJPEG tiles and a full screen view, through HA's WebRTC Camera integration or go2rtc.
+- **Phone web page.** Open `http://<tv-ip>:8140` on your phone: control (inputs, volume, TV Mode, screensaver, cameras), a full remote, metrics (load, memory, swap, storage, Wi-Fi), apps, picture, Home Assistant status and the log. Protected with the LAN key, add it to your Home Screen for an app-like remote.
 - **Fast Home key.** When the TV wakes from standby or you press Home, the running launcher is brought back to the front instead of starting a second copy, so there is no flash of the old screen.
 - **Glasshouse UI on Tizen.** The original `home.html` runs in the TV's own WebView (Chromium 85). A small C# backend inside the Quiet Tizen launcher serves it on `127.0.0.1` and answers the API calls Glasshouse expects (apps, inputs, layout, weather).
 - **Home Assistant row.** Lights, fans and switches as tiles. OK toggles, hold OK opens the card, CH up/down dims or changes speed.
@@ -22,6 +23,10 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 - **Screensaver.** Clock, date, weather and up to five values (temperature, PM2.5, CO2, power, ...) over a dimmed wallpaper that changes with the time of day.
 - **Fire TV remote wakes the TV input.** Press any key on the Fire TV remote while the home screen is open and the TV switches to HDMI 2 at once (needs a rooted Fire TV, see below).
 - **New app icons.** One glass tile style for all apps.
+
+| Phone web page | Metrics on a computer |
+|---|---|
+| ![Phone](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/web-phone.jpg) | ![Metrics](https://raw.githubusercontent.com/mb26-dev/quiet-tizen-glasshouse/main/images/web-metrics.jpg) |
 
 | Screensaver | Glasshouse home with HA row and notification |
 |---|---|
@@ -70,6 +75,7 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 | `lan_key` | Shared key for the LAN API on port 8140. Leave empty to turn the LAN API off |
 | `dash_template` | Jinja template that renders the dashboard data as one JSON object. Empty = no dashboard, Glasshouse home only |
 | `controls` | Extra entities the dashboard may switch, e.g. `script.tv_mode_toggle` |
+| `tv_remote` | HA remote entity of the TV (Samsung Smart TV integration). The phone page sends remote keys through it |
 | `fuel_history` | Entity with long-term statistics for the 30 day fuel price line (optional) |
 | `cameras` | Camera page: `label`, `tile` (small stream) and `full` (full screen stream), go2rtc stream names |
 | `go2rtc_url` | Optional, go2rtc address if the TV may reach it directly. Empty = through HA's WebRTC Camera integration |
