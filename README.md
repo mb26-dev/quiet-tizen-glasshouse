@@ -51,7 +51,7 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 
 ## Requirements
 
-- A Samsung TV that already runs **Quiet Tizen**. Its tooling takes care of everything: it uses temporary root only while installing files, no permanent root is needed for daily use. This repo does not root anything, it only adds to the launcher.
+- A Samsung TV that already runs **Quiet Tizen** (newer TVs directly, Tizen 6.x with the adapted branch, see below). Its tooling takes care of everything: it uses temporary root only while installing files, no permanent root is needed for daily use. This repo does not root anything, it only adds to the launcher.
 - Home Assistant with a long-lived access token.
 - Optional: a rooted Fire TV (Magisk) for the remote key relay.
 
@@ -67,10 +67,19 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 | `homeassistant/tv_mode_script.yaml` | HA script for the TV Mode button |
 | `firetv/qh-keyrelay.sh` | Fire TV key relay (Magisk `service.d`) |
 
+## Which Quiet Tizen to start from
+
+| Your TV | Start from |
+|---|---|
+| Newer Samsung TVs (Tizen 7 and later, 2023 on) | [Opt-quiet-tizen](https://github.com/minicmExtreme9/Opt-quiet-tizen), `main`. Root and install are supported out of the box, the easy path. |
+| Tizen 6.x (2021/2022 models such as the BU8100) | Not supported by Quiet Tizen itself. Use the adapted branch [`ua75bu8100-tizen6`](https://github.com/mb26-dev/Opt-quiet-tizen/tree/ua75bu8100-tizen6) of my fork (retargeted to .NET Core 3.1, Tizen 6 window API). |
+
+Quiet Home was developed on the Tizen 6 branch. On newer TVs keep the launcher's own `Home.csproj` (step 2) and please report anything that does not build or run, see [Testers wanted](#testers-wanted).
+
 ## Install
 
-1. Clone [Opt-quiet-tizen](https://github.com/minicmExtreme9/Opt-quiet-tizen) and build it once the normal way, so you know your toolchain works.
-2. Copy `src/*.cs` and `src/Home.csproj` into `launcher/src/`, replacing the files with the same name.
+1. Clone the Quiet Tizen version for your TV (table above) and build it once the normal way, so you know your toolchain works.
+2. Copy `src/*.cs` into `launcher/src/`, replacing the files with the same name. On Tizen 6.x also copy `src/Home.csproj`; on newer TVs keep the launcher's own one.
 3. Copy everything in `assets/` into the launcher's resource folder `res/quiet-home/`.
 4. Build and deploy the launcher as described in Opt-quiet-tizen.
 5. Copy `config/quiet-home-ha.example.json` to the TV as `/opt/usr/home/owner/data/quiet-home-ha.json`, fill in your HA URL, token, weather entity and the entities you want, then restart the launcher.
@@ -147,7 +156,7 @@ With `lan_key` set, the launcher listens on port 8140. Every request needs the h
 
 ## Testers wanted
 
-Quiet Home is tested on a Samsung UA75BU8100 (2022, Tizen 6.5). Quiet Tizen also runs on newer Tizen versions, so Quiet Home most likely does too, but I can only test on what I have. If you try it on another model, please open an issue with your model, Tizen version and what worked or did not.
+Quiet Home is tested on a Samsung UA75BU8100 (2022, Tizen 6.5), which was the hard case: Quiet Tizen did not support it, the launcher had to be ported first. Newer Samsung TVs are supported by Quiet Tizen directly, so they should be the easier way in, but I can only test on what I have. If you try it on another model, please open an issue with your model, Tizen version and what worked or did not.
 
 | Model | Year | Tizen | Status |
 |---|---|---|---|
