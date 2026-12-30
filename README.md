@@ -89,7 +89,7 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 | `dash_template` | Jinja template that renders the dashboard data as one JSON object. Empty = no dashboard, Glasshouse home only |
 | `controls` | Extra entities the dashboard may switch, e.g. `script.tv_mode_toggle` |
 | `tv_remote` | HA remote entity of the TV (Samsung Smart TV integration). The phone page sends remote keys through it |
-| `quick_controls` | Entities for the quick controls overlay, optionally with an own label: `light.living_room` followed by `&#124;Ceiling` (up to 8) |
+| `quick_controls` | Entities for the quick controls overlay (up to 8). An own label goes after a vertical bar: light.living_room&#124;Ceiling |
 | `doorbell_camera` | go2rtc stream or `camera.` entity the doorbell popup shows when the event brings none |
 | `fuel_history` | Entity with long-term statistics for the 30 day fuel price line (optional) |
 | `cameras` | Camera page: `label`, `tile` (small stream) and `full` (full screen stream), go2rtc stream names |
