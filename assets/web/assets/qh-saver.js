@@ -33,10 +33,10 @@
       'transition:opacity 1.2s ease;pointer-events:none;color:#ece7df;font-family:Manrope,sans-serif}' +
       '#qhSaver.on{opacity:1}' +
       '#qhSaver .bg{position:absolute;left:-3%;top:-3%;right:-3%;bottom:-3%;background-size:cover;background-position:center;' +
-      'opacity:.42;transition:opacity 2s ease}' +
+      'opacity:0;transition:opacity 2s ease}' +
       '#qhSaver .shade{position:absolute;left:0;top:0;right:0;bottom:0;background:radial-gradient(ellipse at center, rgba(0,0,0,.25) 0%, rgba(0,0,0,.7) 100%)}' +
       '#qhSaver .blk{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;' +
-      'transition:margin 4s ease, opacity 1.5s ease;white-space:nowrap}' +
+      'transition:opacity .8s ease;white-space:nowrap}' +
       '#qhSaver .time{font-family:Outfit,sans-serif;font-weight:300;font-size:230px;line-height:1;letter-spacing:-4px;color:#e8c04a}' +
       '#qhSaver .time i{font-style:normal;opacity:.55;padding:0 4px}' +
       '#qhSaver .date{font-size:42px;margin-top:18px;opacity:.85;color:#e8c04a}' +
@@ -55,7 +55,7 @@
     document.head.appendChild(css);
     root = document.createElement('div');
     root.id = 'qhSaver';
-    root.innerHTML = '<div class="bg"></div><div class="shade"></div><div class="blk"><div class="time"></div><div class="date"></div><div class="music"></div><div class="wx"></div><div class="vals"></div><div class="extra"></div></div>';
+    root.innerHTML = '<div class="bg"></div><div class="bg"></div><div class="shade"></div><div class="blk"><div class="time"></div><div class="date"></div><div class="music"></div><div class="wx"></div><div class="vals"></div><div class="extra"></div></div>';
     document.body.appendChild(root);
     block = root.querySelector('.blk');
   }
@@ -69,16 +69,34 @@
     photosAt = Date.now();
     fetch('/api/home/photos').then(function (r) { return r.json(); }).then(function (j) { photos = (j && j.photos) || []; }).catch(function () {});
   }
+  // Two layers: the next picture is fully loaded and decoded off-screen first, then cross-faded in.
+  // Swapping backgroundImage directly showed a half-black, half-drawn picture for a moment.
+  var bgIx = 0, bgUrl = '', bgLoading = false;
+  function showBg(url, op) {
+    var layers = root.querySelectorAll('.bg'), cur = layers[bgIx];
+    if (url === bgUrl) { cur.style.opacity = op; return; }
+    if (bgLoading) return;
+    bgLoading = true;
+    var img = new Image();
+    img.onload = function () {
+      bgLoading = false; bgUrl = url;
+      var next = layers[1 - bgIx];
+      next.style.backgroundImage = 'url(' + url + ')';
+      // one frame later, so the layer is painted before it fades in
+      setTimeout(function () { next.style.opacity = op; cur.style.opacity = '0'; bgIx = 1 - bgIx; }, 60);
+    };
+    img.onerror = function () { bgLoading = false; };
+    img.src = url;
+  }
   function updateBg(d, night) {
-    var bg = root.querySelector('.bg'), slot = slotOf(d.getHours());
+    var slot = slotOf(d.getHours());
     if (Date.now() - photosAt > 600000) loadPhotos();
     if (photos.length) {
       photoIx = (photoIx + 1) % photos.length; bgSlot = '';
-      bg.style.backgroundImage = 'url(/api/home/photo?f=' + encodeURIComponent(photos[photoIx]) + ')';
-      bg.style.opacity = night ? '0.34' : '0.62';
+      showBg('/api/home/photo?f=' + encodeURIComponent(photos[photoIx]), night ? '0.34' : '0.62');
     } else {
-      if (slot !== bgSlot) { bgSlot = slot; bg.style.backgroundImage = 'url(/api/home/wallpaper?slot=' + slot + '&v=saver)'; }
-      bg.style.opacity = night ? '0.28' : '0.42';
+      bgSlot = slot;
+      showBg('/api/home/wallpaper?slot=' + slot + '&v=saver', night ? '0.28' : '0.42');
     }
     bgFlip = !bgFlip;
     // no slow zoom: a full-screen transform animation kept the TV's web renderer at ~85 % CPU the whole time
@@ -88,11 +106,17 @@
     root.querySelector('.time').innerHTML = pad(d.getHours()) + '<i>:</i>' + pad(d.getMinutes());
     root.querySelector('.date').textContent = DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
     var h = d.getHours(), night = h >= 22 || h < 6;
-    block.style.opacity = night ? '0.5' : '1';
+    var bop = night ? '0.5' : '1';
     updateBg(d, night);
-    // a small drift every minute, against burn-in
-    block.style.marginLeft = Math.round((Math.random() * 2 - 1) * 120) + 'px';
-    block.style.marginTop = Math.round((Math.random() * 2 - 1) * 70) + 'px';
+    // a small drift every 10 minutes against burn-in: fade out, move, fade in (no visible jump)
+    if (d.getMinutes() % 10 === 0 || !block.style.marginLeft) {
+      block.style.opacity = '0';
+      setTimeout(function () {
+        block.style.marginLeft = Math.round((Math.random() * 2 - 1) * 120) + 'px';
+        block.style.marginTop = Math.round((Math.random() * 2 - 1) * 70) + 'px';
+        block.style.opacity = bop;
+      }, 900);
+    } else block.style.opacity = bop;
     if (Date.now() - lastData > 55000) loadData();
   }
 
