@@ -119,6 +119,7 @@ public sealed class QuietHome : NUIApplication
    case "doorbell_test": TvNotify.Pending="{\"type\":\"doorbell\",\"title\":\"Doorbell\",\"message\":\"Test from the phone page\",\"duration\":20}"; break;
    case "question_test": TvNotify.Pending="{\"type\":\"question\",\"id\":\"test\",\"title\":\"Quiet Home\",\"message\":\"Test question - answer with the remote or on the phone\",\"actions\":[{\"id\":\"yes\",\"title\":\"Yes\"},{\"id\":\"no\",\"title\":\"No\"}],\"timeout\":60}"; break;
    case "wall": WebAdmin.WallSet(o.TryGetValue("v",out var wv)?Convert.ToString(wv):"auto",o.TryGetValue("f",out var wf)?Convert.ToString(wf):""); break;
+   case "saverpick": WebAdmin.SaverPick(o.TryGetValue("v",out var spk)?Convert.ToString(spk):"",o.TryGetValue("f",out var spw)?Convert.ToString(spw):""); break;
    case "saverset": WebAdmin.SetSaverMin(WebInt(o,"m",5)); break;
    case "photo_delete": WebAdmin.PhotoDelete(o.TryGetValue("f",out var pf)?Convert.ToString(pf):""); break;
    case "poweroff": WebAdmin.Key("XF86PowerOff"); break;

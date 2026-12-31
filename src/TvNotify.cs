@@ -115,13 +115,18 @@ public sealed class TvNotify
 
     void Dispatch(string json)
     {
-        string type = "";
+        string type = "", title = "", message = "", camera = "";
         bool hasActions = false;
         using (var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json))
         {
             type = Str(doc.RootElement, "type").ToLowerInvariant();
             hasActions = doc.RootElement.TryGetProperty("actions", out var ac) && ac.ValueKind == JsonValueKind.Array && ac.GetArrayLength() > 0;
+            title = Str(doc.RootElement, "title"); message = Str(doc.RootElement, "message"); camera = Str(doc.RootElement, "camera");
         }
+        // history for the phone page (the quick controls panel is not a message)
+        if (type != "panel")
+            WebAdmin.AddHistory(type == "doorbell" || type == "camera" ? "camera" : type == "question" || hasActions ? "question" : "notify",
+                title, message != "" ? message : camera);
         if (type == "doorbell" || type == "camera") ShowDoorbell(json);
         else if (type == "question" || hasActions) ShowQuestion(json);
         else if (type == "panel") ShowPanel();
@@ -299,6 +304,7 @@ public sealed class TvNotify
         var data = new Dictionary<string, object> { ["id"] = id, ["action"] = action, ["title"] = title, ["via"] = via };
         System.Threading.Tasks.Task.Run(async () => { try { await HomeAssistant.FireEventAsync("quiet_home_answer", data).ConfigureAwait(false); } catch (Exception ex) { DebugLog.Warn("Notify", "answer event failed", ex); } });
         WebAdmin.LastAnswer = id + " → " + (title != "" ? title : action) + " · " + DateTime.Now.ToString("HH:mm");
+        WebAdmin.AddHistory("answer", id, (title != "" ? title : action) + " · " + (via == "web" ? "phone" : via));
     }
 
     public void HideQuestion()

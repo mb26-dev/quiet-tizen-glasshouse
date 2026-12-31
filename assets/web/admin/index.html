@@ -207,7 +207,7 @@ const NAV = [
  [null, [['control','Control'],['metrics','Metrics']]],
  ['Customise', [['appear','Appearance'],['home','Home'],['inputs','Inputs'],['remote','Remote'],['saver','Screensaver'],['apps','Apps']]],
  ['TV settings', [['picture','Picture'],['audio','Audio'],['privacy','Privacy'],['system','System']]],
- ['Quiet Home', [['ha','Home Assistant'],['cams','Cameras'],['server','Server'],['tools','Tools']]]
+ ['Quiet Home', [['ha','Home Assistant'],['msgs','Messages'],['cams','Cameras'],['server','Server'],['tools','Tools']]]
 ];
 const TABS = { metrics: ['Overview','Performance','Storage','Connections','System info'], tools: ['Log','Actions'] };
 
@@ -223,7 +223,8 @@ function demoState() {
   picture: { brightness: 35, min: 0, max: 50 },
   ha: { connected: true, host: '192.168.1.10', notify: 'Mailbox · 14:34', tvmode: true, dash_age: 4, events: true },
   dash: { now: [{ icon: 'unlock', text: 'Terrace door open', warn: true }, { icon: 'music', text: 'Hits Radio (Manchester) · Teddy Swims' }], cond: 'Partly cloudy', temp: 33, slot: 'afternoon', cards: ['Energy', 'Orders', 'Diesel'], dock: ['Fire TV', 'Cameras', 'TV Mode', 'Apps'] },
-  saver: { after: 5, values: ['Outside', 'Living room', 'PM2.5', 'CO2', 'Power'], extra: ['Sunset 18:17', 'High tide 15:24'] },
+  history: [{ t: Date.now() - 6e5, kind: 'answer', title: 'laundry_light', text: 'Yes · phone' }, { t: Date.now() - 7e5, kind: 'question', title: 'Laundry is done', text: 'Turn on the bathroom light?' }, { t: Date.now() - 36e5, kind: 'camera', title: 'Doorbell', text: 'house_entrance_hd' }, { t: Date.now() - 864e5, kind: 'notify', title: 'Mailbox', text: 'Post has arrived' }],
+  saver: { after: 5, values: [{ entity: 'sensor.outside_temperature', label: 'Outside', on: true }, { entity: 'sensor.living_room_temperature', label: 'Living room', on: true }, { entity: 'sensor.pm25', label: 'PM2.5', on: true }, { entity: 'sensor.co2', label: 'CO2', on: false }, { entity: 'sensor.power', label: 'Power', on: true }], extra: [{ i: 0, text: 'Sunset 18:17', on: true }, { i: 1, text: 'High tide 15:24', on: true }] },
   cams: [{ label: 'Front door' }, { label: 'Garden' }, { label: 'Driveway' }, { label: 'Doorbell' }], privacy: { age: 240, checks: [{ name: 'Viewing information (TV setting)', sub: 'Samsung consent for ACR', blocked: true, kind: 'consent' }, { name: 'Interest-based ads (TV setting)', sub: 'Samsung consent for ad profiling', blocked: true, kind: 'consent' }, { name: 'Ad servers', sub: 'Ads in the Samsung menus and apps', blocked: true }, { name: 'Viewing data (ACR)', sub: 'Content recognition and usage reports', blocked: true }, { name: 'Advertising ID', sub: 'Ad profile tied to the TV', blocked: true }] },
   inputs: [{ n: 1, name: 'HDMI 1' }, { n: 2, name: 'Fire TV', hdmi: 2 }, { n: 3, name: 'HDMI 3' }, { n: 4, name: 'HDMI 4' }],
   source: 'home'
@@ -264,7 +265,7 @@ function sideHtml() {
   const items = g[1].filter(it => !filter || it[1].toLowerCase().indexOf(filter.toLowerCase()) >= 0);
   if (!items.length) return;
   if (g[0]) h += '<div class="grp">' + g[0] + '</div>';
-  items.forEach(it => { h += '<a href="#' + it[0] + '" class="' + (page === it[0] ? 'on' : '') + '">' + svg(it[0] === 'appear' ? 'appear' : it[0]) + esc(it[1]) + '</a>'; });
+  items.forEach(it => { h += '<a href="#' + it[0] + '" class="' + (page === it[0] ? 'on' : '') + '">' + svg(it[0] === 'appear' ? 'appear' : it[0] === 'msgs' ? 'bell' : it[0]) + esc(it[1]) + '</a>'; });
  });
  return h + '</nav>';
 }
@@ -1142,6 +1143,572 @@ function wifiCard(d) {
 function rowBar(k, sub, p, val, cls) { return '<div class="row"><div class="k">' + k + '<small>' + sub + '</small></div><div class="bar ' + (cls || '') + '"><i style="width:' + Math.min(100, p) + '%"></i></div><div class="v">' + val + '</div></div>'; }
 function spark(arr, max) { const a = arr.slice(-48); return '<div class="spark">' + a.map(x => '<i style="height:' + Math.max(4, Math.round(x / max * 100)) + '%"></i>').join('') + '</div>'; }
 
+function uiStyles() {
+  return `<style>
+    .qu-page {
+      background: #0b0b0d;
+      color: #ece7df;
+      padding: 12px;
+      margin: 0;
+      width: 100%;
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .qu-section {
+      margin-bottom: 18px;
+    }
+    .qu-section:last-child {
+      margin-bottom: 0;
+    }
+    .qu-sec-title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #9a978f;
+      margin: 0 0 8px 4px;
+    }
+    .qu-sec-hint {
+      font-size: 11px;
+      line-height: 1.45;
+      color: #9a978f;
+      margin: 8px 4px 0 4px;
+    }
+    .qu-card {
+      background: #141417;
+      border: 1px solid #232328;
+      border-radius: 16px;
+      box-sizing: border-box;
+      color: #ece7df;
+      overflow: hidden;
+    }
+    .qu-ico {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      color: #9a978f;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qu-ico svg {
+      width: 100%;
+      height: 100%;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .qu-tile-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .qu-tile {
+      background: #141417;
+      border: 1px solid #232328;
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      color: #ece7df;
+      text-align: left;
+      width: 100%;
+      box-sizing: border-box;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.1s ease;
+      font-family: inherit;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .qu-tile:active {
+      transform: scale(0.98);
+    }
+    .qu-tile .qu-ico {
+      width: 20px;
+      height: 20px;
+      color: #e8c04a;
+    }
+    .qu-tile.is-active {
+      border-color: #e8c04a;
+      background: #1a1812;
+      box-shadow: inset 0 0 0 1px rgba(232, 192, 74, 0.18);
+    }
+    .qu-tile-text {
+      min-width: 0;
+      width: 100%;
+    }
+    .qu-tile-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #ece7df;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .qu-tile-sub {
+      font-size: 12px;
+      color: #9a978f;
+      margin-top: 2px;
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .qu-list {
+      background: #141417;
+      border: 1px solid #232328;
+      border-radius: 16px;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .qu-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 14px;
+      border-bottom: 1px solid #232328;
+      box-sizing: border-box;
+    }
+    .qu-row:last-child {
+      border-bottom: none;
+    }
+    .qu-row-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+    .qu-row-left .qu-ico {
+      color: #e8c04a;
+    }
+    .qu-row-text {
+      min-width: 0;
+      flex: 1;
+    }
+    .qu-row-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: #ece7df;
+      line-height: 1.3;
+    }
+    .qu-row-sub {
+      font-size: 12px;
+      color: #9a978f;
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+    .qu-switch {
+      position: relative;
+      width: 44px;
+      height: 26px;
+      border-radius: 99px;
+      border: 1px solid #34343c;
+      background: #232328;
+      padding: 0;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .qu-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #9a978f;
+      transition: transform 0.2s ease, background-color 0.2s ease;
+    }
+    .qu-switch.is-on {
+      background: rgba(232, 192, 74, 0.24);
+      border-color: #e8c04a;
+    }
+    .qu-switch.is-on::after {
+      transform: translateX(18px);
+      background: #e8c04a;
+    }
+    .qu-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border: 1px solid #2e2e35;
+      background: #1c1c21;
+      color: #9a978f;
+    }
+    .qu-pill.is-ok {
+      color: #43a047;
+      border-color: rgba(67, 160, 71, 0.35);
+      background: rgba(67, 160, 71, 0.12);
+    }
+    .qu-pill.is-warn {
+      color: #ffa600;
+      border-color: rgba(255, 166, 0, 0.35);
+      background: rgba(255, 166, 0, 0.12);
+    }
+    .qu-pill.is-bad {
+      color: #db4437;
+      border-color: rgba(219, 68, 55, 0.35);
+      background: rgba(219, 68, 55, 0.12);
+    }
+    .qu-pill.is-neutral {
+      color: #ece7df;
+      border-color: #2e2e35;
+      background: #1f1f24;
+    }
+    .qu-seg {
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+      padding: 4px;
+      background: #141417;
+      border: 1px solid #232328;
+      border-radius: 14px;
+      box-sizing: border-box;
+      width: 100%;
+    }
+    .qu-seg-btn {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #9a978f;
+      border-radius: 10px;
+      padding: 8px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .qu-seg-btn.is-active {
+      background: #1a1812;
+      color: #e8c04a;
+      border-color: rgba(232, 192, 74, 0.45);
+    }
+    .qu-kv {
+      background: #141417;
+      border: 1px solid #232328;
+      border-radius: 16px;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .qu-kv-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-bottom: 1px solid #232328;
+      font-size: 13px;
+    }
+    .qu-kv-row:last-child {
+      border-bottom: none;
+    }
+    .qu-kv-k {
+      color: #9a978f;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .qu-kv-v {
+      color: #ece7df;
+      font-weight: 500;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      word-break: break-word;
+    }
+    .qu-timeline {
+      background: #141417;
+      border: 1px solid #232328;
+      border-radius: 16px;
+      padding: 14px;
+      box-sizing: border-box;
+    }
+    .qu-tl-item {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 14px;
+    }
+    .qu-tl-item:last-child {
+      padding-bottom: 0;
+    }
+    .qu-tl-item:not(:last-child)::before {
+      content: "";
+      position: absolute;
+      left: 15px;
+      top: 32px;
+      bottom: 0;
+      width: 1px;
+      background: #26262c;
+    }
+    .qu-tl-node {
+      width: 31px;
+      height: 31px;
+      border-radius: 50%;
+      border: 1px solid #2c2c33;
+      background: #101013;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      z-index: 1;
+    }
+    .qu-tl-node .qu-ico {
+      width: 15px;
+      height: 15px;
+      color: #9a978f;
+    }
+    .qu-tl-item.kind-notify .qu-tl-node {
+      border-color: rgba(232, 192, 74, 0.35);
+    }
+    .qu-tl-item.kind-notify .qu-tl-node .qu-ico {
+      color: #e8c04a;
+    }
+    .qu-tl-item.kind-question .qu-tl-node {
+      border-color: rgba(255, 166, 0, 0.35);
+    }
+    .qu-tl-item.kind-question .qu-tl-node .qu-ico {
+      color: #ffa600;
+    }
+    .qu-tl-item.kind-camera .qu-tl-node {
+      border-color: rgba(219, 68, 55, 0.35);
+    }
+    .qu-tl-item.kind-camera .qu-tl-node .qu-ico {
+      color: #db4437;
+    }
+    .qu-tl-item.kind-answer .qu-tl-node {
+      border-color: rgba(67, 160, 71, 0.35);
+    }
+    .qu-tl-item.kind-answer .qu-tl-node .qu-ico {
+      color: #43a047;
+    }
+    .qu-tl-body {
+      flex: 1;
+      min-width: 0;
+      padding-top: 2px;
+    }
+    .qu-tl-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .qu-tl-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #ece7df;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .qu-tl-time {
+      font-size: 11px;
+      color: #9a978f;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .qu-tl-sub {
+      font-size: 12px;
+      color: #9a978f;
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+    @media (max-width: 390px) {
+      .qu-page {
+        padding: 10px;
+      }
+      .qu-tile-grid {
+        gap: 8px;
+      }
+      .qu-tile {
+        padding: 12px;
+      }
+      .qu-row {
+        padding: 12px;
+      }
+      .qu-seg-btn {
+        font-size: 11px;
+        padding: 7px 4px;
+      }
+    }
+  </style>`;
+}
+
+function uiIcon(name) {
+  var icons = {
+    home: '<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V19a1.5 1.5 0 0 0 1.5 1.5h10A1.5 1.5 0 0 0 18.5 19V9.5"/><path d="M9.5 20.5v-5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v5"/></svg>',
+    firetv: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M12 8.5c1.5 1.4 2 2.4 2 3.3a2 2 0 1 1-4 0c0-.9.5-1.9 2-3.3z"/></svg>',
+    cameras: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>',
+    tvmode: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.88c.65.47 1 1.21 1 2.02V16h5v-.1c0-.81.35-1.55 1-2.02A6 6 0 0 0 12 3z"/></svg>',
+    saver: '<svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.7 6.7 0 0 0 10.5 10.5z"/></svg>',
+    quick: '<svg viewBox="0 0 24 24"><path d="M13 2L4.5 13H12l-1 9 8.5-11H12l1-9z"/></svg>',
+    bell: '<svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8.5-3 8.5h18S18 15 18 8z"/><path d="M13.73 20a2 2 0 0 1-3.46 0"/></svg>',
+    apps: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
+    hdmi: '<svg viewBox="0 0 24 24"><path d="M4 8h16v5l-2.5 3h-11L4 13V8z"/><path d="M8 11h8"/></svg>',
+    sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77"/></svg>',
+    moon: '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    photo: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>',
+    image: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 5"/></svg>',
+    shield: '<svg viewBox="0 0 24 24"><path d="M12 3l8 3.5V12c0 4.8-3.4 8-8 9-4.6-1-8-4.2-8-9V6.5L12 3z"/><path d="M9.5 12l1.8 1.8 3.7-3.8"/></svg>',
+    eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
+    ad: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>',
+    update: '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
+    wifi: '<svg viewBox="0 0 24 24"><path d="M2 9.5a15 15 0 0 1 20 0"/><path d="M5.5 13a10 10 0 0 1 13 0"/><path d="M9 16.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1"/></svg>',
+    cpu: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
+    info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    question: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 2v.4M12 17h.01"/></svg>',
+    volume: '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+    picture: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="3.5"/></svg>',
+    audio: '<svg viewBox="0 0 24 24"><path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>',
+    remote: '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="4"/><circle cx="12" cy="8.5" r="2"/><path d="M10 14h4M10 17h4"/></svg>',
+    power: '<svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.34 6.34a8 8 0 1 0 11.32 0"/></svg>',
+    input: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 12h9M9 9l3 3-3 3"/></svg>',
+    menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'
+  };
+  return icons[name] || icons.info;
+}
+
+function uiSection(title, inner, hint) {
+  var head = title ? '<div class="qu-sec-title">' + title + '</div>' : '';
+  var foot = hint ? '<div class="qu-sec-hint">' + hint + '</div>' : '';
+  return '<section class="qu-section">' + head + (inner || '') + foot + '</section>';
+}
+
+function uiTile(opts) {
+  var cfg = opts || {};
+  var cls = 'qu-tile' + (cfg.active ? ' is-active' : '');
+  var attrs = cfg.attrs ? ' ' + String(cfg.attrs).trim() : '';
+  var iconHtml = cfg.icon ? '<span class="qu-ico">' + uiIcon(cfg.icon) + '</span>' : '';
+  var subHtml = cfg.sub ? '<div class="qu-tile-sub">' + cfg.sub + '</div>' : '';
+  return '<button type="button" class="' + cls + '"' + attrs + '>' +
+    iconHtml +
+    '<div class="qu-tile-text">' +
+      '<div class="qu-tile-title">' + (cfg.title || '') + '</div>' +
+      subHtml +
+    '</div>' +
+  '</button>';
+}
+
+function uiTileGrid(tilesHtml) {
+  return '<div class="qu-tile-grid">' + (tilesHtml || '') + '</div>';
+}
+
+function uiToggleRow(opts) {
+  var cfg = opts || {};
+  var iconHtml = cfg.icon ? '<span class="qu-ico">' + uiIcon(cfg.icon) + '</span>' : '';
+  var subHtml = cfg.sub ? '<div class="qu-row-sub">' + cfg.sub + '</div>' : '';
+  var swCls = 'qu-switch' + (cfg.on ? ' is-on' : '');
+  var swAttrs = cfg.attrs ? ' ' + String(cfg.attrs).trim() : '';
+  var pressed = cfg.on ? 'true' : 'false';
+  return '<div class="qu-row">' +
+    '<div class="qu-row-left">' +
+      iconHtml +
+      '<div class="qu-row-text">' +
+        '<div class="qu-row-title">' + (cfg.title || '') + '</div>' +
+        subHtml +
+      '</div>' +
+    '</div>' +
+    '<button type="button" role="switch" aria-checked="' + pressed + '" class="' + swCls + '"' + swAttrs + '></button>' +
+  '</div>';
+}
+
+function uiList(rowsHtml) {
+  return '<div class="qu-list">' + (rowsHtml || '') + '</div>';
+}
+
+function uiStatusRow(opts) {
+  var cfg = opts || {};
+  var iconHtml = cfg.icon ? '<span class="qu-ico">' + uiIcon(cfg.icon) + '</span>' : '';
+  var subHtml = cfg.sub ? '<div class="qu-row-sub">' + cfg.sub + '</div>' : '';
+  var tone = cfg.tone === 'ok' || cfg.tone === 'warn' || cfg.tone === 'bad' ? cfg.tone : 'neutral';
+  var statusHtml = cfg.status !== undefined && cfg.status !== null
+    ? '<span class="qu-pill is-' + tone + '">' + cfg.status + '</span>'
+    : '';
+  return '<div class="qu-row">' +
+    '<div class="qu-row-left">' +
+      iconHtml +
+      '<div class="qu-row-text">' +
+        '<div class="qu-row-title">' + (cfg.title || '') + '</div>' +
+        subHtml +
+      '</div>' +
+    '</div>' +
+    statusHtml +
+  '</div>';
+}
+
+function uiSegmented(options) {
+  var list = Array.isArray(options) ? options : [];
+  var html = '';
+  for (var i = 0; i < list.length; i++) {
+    var o = list[i] || {};
+    var cls = 'qu-seg-btn' + (o.active ? ' is-active' : '');
+    var attrs = o.attrs ? ' ' + String(o.attrs).trim() : '';
+    html += '<button type="button" class="' + cls + '"' + attrs + '>' + (o.label || '') + '</button>';
+  }
+  return '<div class="qu-seg">' + html + '</div>';
+}
+
+function uiKeyValue(pairs) {
+  var list = Array.isArray(pairs) ? pairs : [];
+  var html = '';
+  for (var i = 0; i < list.length; i++) {
+    var p = list[i] || [];
+    html += '<div class="qu-kv-row">' +
+      '<div class="qu-kv-k">' + (p[0] !== undefined ? p[0] : '') + '</div>' +
+      '<div class="qu-kv-v">' + (p[1] !== undefined ? p[1] : '') + '</div>' +
+    '</div>';
+  }
+  return '<div class="qu-kv">' + html + '</div>';
+}
+
+function uiTimeline(items) {
+  var list = Array.isArray(items) ? items : [];
+  var html = '';
+  for (var i = 0; i < list.length; i++) {
+    var it = list[i] || {};
+    var kind = it.kind === 'notify' || it.kind === 'question' || it.kind === 'camera' || it.kind === 'answer'
+      ? it.kind
+      : 'notify';
+    var defaultIcon = kind === 'camera' ? 'cameras' : (kind === 'question' ? 'question' : (kind === 'answer' ? 'check' : 'bell'));
+    var iconName = it.icon || defaultIcon;
+    var subHtml = it.sub ? '<div class="qu-tl-sub">' + it.sub + '</div>' : '';
+    var timeHtml = it.time ? '<span class="qu-tl-time">' + it.time + '</span>' : '';
+    html += '<div class="qu-tl-item kind-' + kind + '">' +
+      '<div class="qu-tl-node"><span class="qu-ico">' + uiIcon(iconName) + '</span></div>' +
+      '<div class="qu-tl-body">' +
+        '<div class="qu-tl-top">' +
+          '<div class="qu-tl-title">' + (it.title || '') + '</div>' +
+          timeHtml +
+        '</div>' +
+        subHtml +
+      '</div>' +
+    '</div>';
+  }
+  return '<div class="qu-timeline">' + html + '</div>';
+}
+
 const P = {};
 function updTxt(t) { const w = t && t.update_waiting; return w === true ? '<span class="warn">Update downloaded</span>' : w === false ? '<span class="ok">None waiting</span>' : '<span class="meta">Unknown</span>'; }
 const visIns = () => (S.inputs || []).filter(i => !i.hidden);
@@ -1154,12 +1721,24 @@ function sleepCard() {
  return '<h2 style="margin-top:26px">Sleep timer</h2><div class="card"><div class="lbl">' + (sl.on ? 'TV turns off in' : 'Not set') + '</div>' + (sl.on ? '<div class="big">' + sl.left + '<small>min</small></div>' : '') + '<div class="btns" style="margin-top:12px">' + [30, 60, 90, 120].map(b).join('') + b(0) + '</div></div>';
 }
 P.control = () => {
- const ins = visIns().map(i => '<button class="tile' + (S.source === 'hdmi' + i.n ? ' sel' : '') + '" data-a="source" data-n="' + i.n + '">' + svg(i.hdmi ? 'firetv' : 'tv') + '<b>' + esc(i.name) + '</b><span>' + 'HDMI ' + i.n + '</span></button>').join('');
- return questionCard() + '<div class="grid"><div><h2>Now on screen</h2><div class="card"><div class="lbl">Showing</div><div class="big" style="font-size:40px">' + esc(frontLabel()) + '</div><div style="margin-top:14px">' + nowChips() + '</div></div>' +
-  '<h2 style="margin-top:26px">Volume</h2><div class="card"><div class="slider"><button class="btn" data-a="key" data-k="XF86AudioMute">' + svg('mute') + '</button><input type="range" min="0" max="100" value="' + S.audio.volume + '" id="volr"><b>' + S.audio.volume + '</b></div></div>' + sleepCard() + '</div>' +
-  '<div><h2>Quick actions</h2><div class="grid3" style="grid-template-columns:repeat(2,1fr)">' +
-  tile('home', 'Home', 'Dashboard', 'act:home') + tile('firetv', 'Fire TV', 'Watch', 'act:source:2') + tile('cams', 'Cameras', (S.cams || []).length ? S.cams.length + ' camera' + (S.cams.length === 1 ? '' : 's') : 'None set up', 'act:cams') + tile('bulb', 'TV Mode', S.ha.tvmode ? 'On · TV light only' : 'Off', 'act:tvmode', S.ha.tvmode) + tile('saver', 'Screensaver', 'Show now', 'act:saver') + tile('bulb', 'Quick controls', S.panel ? 'Open on TV' : 'Lights & AC on TV', 'act:panel', S.panel) + tile('bell', 'Doorbell', 'Test the popup', 'act:doorbell_test') + '<a class="tile" href="#apps" style="color:inherit;text-decoration:none">' + svg('apps') + '<b>Apps</b><span>Open on the TV</span></a>' +
-  '</div></div></div><div class="sec"></div><h2>Inputs</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' + ins + '</div>';
+ const sl = S.sleep || {}, nc = (S.cams || []).length;
+ const pad = inner => '<div class="qu-card" style="padding:16px">' + inner + '</div>';
+ const tiles = [
+  uiTile({ icon: 'home', title: 'Home', sub: 'Dashboard', attrs: 'data-a="home"' }),
+  uiTile({ icon: 'firetv', title: 'Fire TV', sub: 'Watch', attrs: 'data-a="source" data-n="2"', active: S.source === 'hdmi2' }),
+  uiTile({ icon: 'cameras', title: 'Cameras', sub: nc ? nc + ' camera' + (nc === 1 ? '' : 's') : 'None set up', attrs: 'data-a="cams"' }),
+  uiTile({ icon: 'tvmode', title: 'TV Mode', sub: S.ha.tvmode ? 'On · TV light only' : 'Off', attrs: 'data-a="tvmode"', active: S.ha.tvmode }),
+  uiTile({ icon: 'saver', title: 'Screensaver', sub: 'Show now', attrs: 'data-a="saver"' }),
+  uiTile({ icon: 'quick', title: 'Quick controls', sub: S.panel ? 'Open on TV' : 'Lights & AC on TV', attrs: 'data-a="panel"', active: S.panel }),
+  uiTile({ icon: 'bell', title: 'Doorbell', sub: 'Test the popup', attrs: 'data-a="doorbell_test"' }),
+  uiTile({ icon: 'apps', title: 'Apps', sub: 'Open on the TV', attrs: 'onclick="location.hash=\'apps\'"' })].join('');
+ const ins = visIns().map(i => uiTile({ icon: i.hdmi ? 'hdmi' : 'input', title: esc(i.name), sub: 'HDMI ' + i.n, attrs: 'data-a="source" data-n="' + i.n + '"', active: S.source === 'hdmi' + i.n })).join('');
+ const sleep = uiSegmented([30, 60, 90, 120, 0].map(m => ({ label: m ? m + ' min' : 'Off', active: m ? (sl.on && Math.abs(sl.left - m) < 1) : !sl.on, attrs: 'data-a="sleep" data-m="' + m + '"' })));
+ return uiStyles() + questionCard() + '<div class="grid"><div>' +
+  uiSection('Now on screen', pad('<div style="font-size:26px;font-weight:300;margin-bottom:12px">' + esc(frontLabel()) + '</div>' + nowChips())) +
+  uiSection('Volume', pad('<div class="slider"><button class="btn" data-a="key" data-k="XF86AudioMute">' + svg('mute') + '</button><input type="range" min="0" max="100" value="' + S.audio.volume + '" id="volr"><b>' + S.audio.volume + '</b></div>')) +
+  uiSection('Sleep timer', sleep, sl.on ? 'The TV turns off in ' + sl.left + ' min.' : 'Not set.') + '</div><div>' +
+  uiSection('Quick actions', uiTileGrid(tiles)) + uiSection('Inputs', uiTileGrid(ins)) + '</div></div>';
 };
 function tile(ic, t, s, a, sel) { const p = a.split(':'); return '<button class="tile' + (sel ? ' sel' : '') + '" data-a="' + p[1] + '"' + (p[2] ? ' data-n="' + p[2] + '"' : '') + '>' + svg(ic) + '<b>' + esc(t) + '</b><span>' + esc(s) + '</span></button>'; }
 function nowChips() { const n = (S.dash && S.dash.now) || []; return n.length ? n.map(c => '<span class="chip' + (c.warn ? ' w' : '') + '">' + svg(c.icon) + esc(c.text) + '</span>').join('') : '<span class="meta">Nothing going on</span>'; }
@@ -1186,14 +1765,14 @@ P.metrics = () => {
 };
 
 P.appear = () => { const W = S.wall || { mode: 'auto' }, ph = S.photos || [], K = encodeURIComponent(KEY);
- const mb = (m, ic, t, sub) => '<button class="tile' + (W.mode === m ? ' sel' : '') + '" data-a="wall" data-v="' + m + '">' + svg(ic) + '<b>' + t + '</b><span>' + (W.mode === m ? 'In use' : sub) + '</span></button>';
+ const mb = (m, ic, t, sub) => uiTile({ icon: ic, title: t, sub: W.mode === m ? 'In use' : sub, attrs: 'data-a="wall" data-v="' + m + '"', active: W.mode === m });
  const pimg = f => DEMO ? '' : '/api/qh/web/photo?f=' + encodeURIComponent(f) + '&key=' + K;
- return '<div class="grid"><div><h2>Dashboard background</h2><div class="grid3" style="grid-template-columns:repeat(2,1fr)">' +
- mb('auto', 'saver', 'Time of day', 'Morning, afternoon, evening, night') + mb('photo', 'picture', 'My photo', ph.length ? 'One photo, always' : 'Upload a photo first') +
- mb('shuffle', 'refresh', 'My photos', ph.length ? 'A new one every 10 min' : 'Upload photos first') + mb('black', 'dot', 'Black', 'No picture') + '</div>' +
- (W.mode === 'auto' ? '<div class="sec"></div><h2>Time of day pictures</h2><div class="grid3" style="grid-template-columns:repeat(2,1fr)">' + ['morning', 'afternoon', 'evening', 'night'].map(s => '<div class="tile' + (S.dash.slot === s ? ' sel' : '') + '"><img src="' + (DEMO ? '' : '/api/qh/web/wallpaper?slot=' + s + '&key=' + K) + '" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#222" alt=""><b>' + s[0].toUpperCase() + s.slice(1) + '</b><span>' + (S.dash.slot === s ? 'Showing now' : 'Changes by time of day') + '</span></div>').join('') + '</div>' : '') +
- '<div class="sec"></div><h2>My photos</h2><p class="meta">Tap a photo to make it the background. The same photos run in the screensaver.</p><div class="btns" style="margin:12px 0 16px"><label class="btn">' + svg('plus') + 'Add photos<input type="file" id="photoup" accept="image/*" multiple style="display:none"></label></div><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' + ph.map(f => '<button class="tile' + (W.mode === 'photo' && W.photo === f ? ' sel' : '') + '" style="padding:0;overflow:hidden" data-a="wall" data-v="photo" data-f="' + esc(f) + '"><img src="' + pimg(f) + '" style="width:100%;height:100px;object-fit:cover;display:block" loading="lazy"><span style="margin:8px">' + (W.mode === 'photo' && W.photo === f ? 'Background' : 'Use as background') + '</span></button>').join('') + '</div></div>' +
- '<div><h2>Look</h2><div class="card"><div class="toggle"><div>Evening dimming<p>Darker dashboard and screensaver from 19:00 to 06:00</p></div><span class="sw' + (W.dim ? ' on' : '') + '" style="cursor:pointer" data-a="wall" data-v="' + (W.dim ? 'dim_off' : 'dim_on') + '"></span></div></div><p class="meta" style="margin-top:10px">Gold accents and glass cards are part of the design and always on.</p></div></div>'; };
+ const imgTile = (src, title, sub, sel, attrs) => '<button type="button" class="qu-tile' + (sel ? ' is-active' : '') + '" style="padding:8px"' + (attrs ? ' ' + attrs : '') + '><img src="' + src + '" alt="" loading="lazy" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#1c1c20;display:block"><div class="qu-tile-text" style="padding:0 4px 4px"><div class="qu-tile-title">' + title + '</div><div class="qu-tile-sub">' + sub + '</div></div></button>';
+ const slots = W.mode === 'auto' ? uiSection('Time of day pictures', uiTileGrid(['morning', 'afternoon', 'evening', 'night'].map(s => imgTile(DEMO ? '' : '/api/qh/web/wallpaper?slot=' + s + '&key=' + K, s[0].toUpperCase() + s.slice(1), S.dash.slot === s ? 'Showing now' : 'Changes by time of day', S.dash.slot === s)).join(''))) : '';
+ const photos = uiSection('My photos', '<label class="qu-seg-btn" style="display:inline-flex;align-items:center;gap:8px;border:1px solid #232328;border-radius:12px;padding:10px 14px;margin-bottom:12px;cursor:pointer"><span class="qu-ico">' + uiIcon('photo') + '</span>Add photos<input type="file" id="photoup" accept="image/*" multiple style="display:none"></label>' + (ph.length ? uiTileGrid(ph.map((f, i) => imgTile(pimg(f), 'Photo ' + (i + 1), W.mode === 'photo' && W.photo === f ? 'Background' : 'Use as background', W.mode === 'photo' && W.photo === f, 'data-a="wall" data-v="photo" data-f="' + esc(f) + '"')).join('')) : ''), 'Tap a photo to make it the background. The same photos run in the screensaver.');
+ return uiStyles() + '<div class="grid"><div>' +
+  uiSection('Dashboard background', uiTileGrid(mb('auto', 'sun', 'Time of day', 'Morning to night') + mb('photo', 'photo', 'My photo', ph.length ? 'One photo, always' : 'Upload a photo first') + mb('shuffle', 'image', 'My photos', ph.length ? 'A new one every 10 min' : 'Upload photos first') + mb('black', 'moon', 'Black', 'No picture'))) + slots + '</div><div>' + photos +
+  uiSection('Look', uiList(uiToggleRow({ icon: 'moon', title: 'Evening dimming', sub: 'Darker dashboard and screensaver from 19:00 to 06:00', on: !!W.dim, attrs: 'data-a="wall" data-v="' + (W.dim ? 'dim_off' : 'dim_on') + '"' }))) + '</div></div>'; };
 
 P.home = () => '<div class="grid"><div><h2>Happening now</h2><div class="card">' + nowChips() + '</div><h2 style="margin-top:26px">Cards</h2><div class="btns">' + ((S.dash && S.dash.cards) || []).map(c => '<span class="chip">' + svg('grid') + c + '</span>').join('') + '</div><h2 style="margin-top:26px">Dock</h2><div class="btns">' + ((S.dash && S.dash.dock) || []).map(c => '<span class="chip">' + svg('dot') + c + '</span>').join('') + '</div></div>' +
  '<div><h2>Dashboard data</h2><div class="kv"><span>Source</span><span>Home Assistant template</span><span>Last update</span><span>' + S.ha.dash_age + ' s ago</span><span>Refresh</span><span>every 20 s</span></div><div class="btns" style="margin-top:18px"><button class="btn" data-a="reload">' + svg('refresh') + 'Reload dashboard</button><button class="btn" data-a="home">' + svg('home') + 'Show on TV</button></div></div></div>';
@@ -1204,7 +1783,7 @@ P.inputs = () => '<h2>Inputs</h2><div class="grid3" style="grid-template-columns
 
 P.remote = () => '<div class="grid"><div><h2>Remote</h2><div class="card">' + remoteHtml() + '</div></div><div><h2>Tips</h2><div class="kv"><span>Phone</span><span>Add this page to your Home Screen for a remote app</span><span>Keys</span><span>Sent to the TV as real remote keys</span><span>Fire TV</span><span>Use the Fire TV remote for apps on the stick</span></div></div></div>';
 
-P.saver = () => '<div class="grid"><div><h2>Screensaver</h2><div class="card"><div class="lbl">Starts after</div><div class="big">' + (S.saver.after ? S.saver.after + '<small>min idle</small>' : 'Off') + '</div><div class="btns" style="margin-top:14px">' + [2, 5, 10, 15, 30, 0].map(m => '<button class="btn' + (S.saver.after === m ? ' gold' : '') + '" data-a="saverset" data-m="' + m + '">' + (m ? m + ' min' : 'Off') + '</button>').join('') + '</div><div class="btns" style="margin-top:18px"><button class="btn" data-a="saver">' + svg('saver') + 'Show now</button></div></div></div><div><h2>Shows</h2><div class="btns">' + S.saver.values.map(v => '<span class="chip">' + svg('dot') + esc(v) + '</span>').join('') + '</div><h2 style="margin-top:22px">Extra line</h2><div class="btns">' + S.saver.extra.map(v => '<span class="chip">' + svg('sun') + esc(v) + '</span>').join('') + '</div></div></div>' +
+P.saver = () => uiStyles() + '<div class="grid"><div>' + uiSection('Starts after', uiSegmented([2, 5, 10, 15, 30, 0].map(m => ({ label: m ? m + ' min' : 'Off', active: S.saver.after === m, attrs: 'data-a="saverset" data-m="' + m + '"' }))), S.saver.after ? 'The screensaver starts after ' + S.saver.after + ' min without a key press.' : 'The screensaver does not start by itself.') + uiSection('', uiTileGrid(uiTile({ icon: 'saver', title: 'Show now', sub: 'Start it on the TV', attrs: 'data-a="saver"' }))) + '</div><div>' + uiSection('Shows', S.saver.values.length ? uiList(S.saver.values.map(v => uiToggleRow({ title: esc(v.label), sub: esc(v.entity), on: v.on, attrs: 'data-a="saverpick" data-v="val" data-f="' + esc(v.entity) + '"' })).join('')) : '<div class="qu-card" style="padding:16px;color:#9a978f">No values set up in the TV config.</div>') + uiSection('Extra line', S.saver.extra.length ? uiList(S.saver.extra.map(v => uiToggleRow({ title: esc(v.text), sub: 'Line ' + (v.i + 1) + ' of the saver template', on: v.on, attrs: 'data-a="saverpick" data-v="extra" data-f="' + v.i + '"' })).join('')) : '<div class="qu-card" style="padding:16px;color:#9a978f">No extra lines: the saver template in the TV config is empty.</div>', 'Changes show the next time the screensaver starts.') + '</div></div>' +
  '<div class="sec"></div><h2>Photos</h2><p class="meta">' + ((S.photos || []).length ? (S.photos.length + ' photos, a new one every minute instead of the time-of-day picture.') : 'Upload photos and the screensaver shows them instead of the time-of-day picture.') + '</p><div class="btns" style="margin:12px 0 16px"><label class="btn">' + svg('plus') + 'Add photos<input type="file" id="photoup" accept="image/*" multiple style="display:none"></label></div><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' + (S.photos || []).map(f => '<div class="tile" style="padding:0;overflow:hidden;position:relative"><img src="/api/qh/web/photo?f=' + encodeURIComponent(f) + '&key=' + encodeURIComponent(KEY) + '" style="width:100%;height:100px;object-fit:cover;display:block" loading="lazy"><button class="btn danger" style="margin:8px" data-a="photo_delete" data-f="' + esc(f) + '" data-confirm="Delete this photo?">Delete</button></div>').join('') + '</div>';
 
 P.apps = () => { if (!apps) { api('apps').then(r => { apps = r.apps || []; render(); }).catch(() => {}); return '<p class="meta">Loading apps…</p>'; }
@@ -1214,13 +1793,21 @@ P.picture = () => '<div class="grid"><div><h2>Picture</h2><div class="card"><div
 
 P.audio = () => '<div class="grid"><div><h2>Volume</h2><div class="card"><div class="slider"><button class="btn" data-a="key" data-k="XF86AudioMute">' + svg('mute') + '</button><input type="range" min="0" max="100" value="' + S.audio.volume + '" id="volr2"><b>' + S.audio.volume + '</b></div></div></div><div><h2>Output</h2><div class="kv"><span>Now</span><span>' + esc(S.audio.output) + '</span></div></div></div>';
 
-P.privacy = () => { const pv = S.privacy || {}, ch = pv.checks; const pill = (on, part, kind) => '<span style="display:flex;align-items:center;gap:10px"><small class="' + (on ? 'ok' : 'warn') + '">' + (on ? (kind === 'consent' ? 'Declined' : 'Blocked') : part ? 'Partly' : (kind === 'consent' ? 'Agreed' : 'Open')) + '</small><span class="sw' + (on ? ' on' : '') + '"></span></span>'; const rows = ch ? ch.map(c => '<div class="toggle"><div>' + esc(c.name) + '<p>' + esc(c.sub) + '</p></div>' + pill(c.blocked, c.partial, c.kind) + '</div>').join('') : '<div class="toggle"><div>Checking<p>The TV tests its ad and tracking servers</p></div><span class="meta">…</span></div>'; return '<div class="grid"><div><h2>Samsung tracking and ads</h2><div class="card">' + rows + '<div class="toggle"><div>Firmware update<p>An update the TV downloaded on its own would end root and Quiet Home</p></div>' + updTxt(S.tv) + '</div></div><p class="meta" style="margin-top:10px">Consents are read from the TV settings, servers are blocked in the home network by DNS (AdGuard and router). The TV checks this itself' + (pv.age >= 0 ? ', last check ' + Math.max(1, Math.round(pv.age / 60)) + ' min ago' : '') + '.</p></div></div>'; };
+P.privacy = () => { const pv = S.privacy || {}, ch = pv.checks, w = S.tv && S.tv.update_waiting;
+ const row = c => uiStatusRow({ icon: c.kind === 'consent' ? 'eye' : 'ad', title: esc(c.name), sub: esc(c.sub), status: c.blocked ? (c.kind === 'consent' ? 'Declined' : 'Blocked') : c.partial ? 'Partly' : (c.kind === 'consent' ? 'Agreed' : 'Open'), tone: c.blocked ? 'ok' : c.partial ? 'warn' : 'bad' });
+ const rows = ch ? ch.map(row).join('') : uiStatusRow({ icon: 'info', title: 'Checking', sub: 'The TV tests its ad and tracking servers', status: '…', tone: 'neutral' });
+ const fw = uiStatusRow({ icon: 'update', title: 'Firmware update', sub: 'An update the TV downloaded on its own would end root and Quiet Home', status: w === true ? 'Downloaded' : w === false ? 'None waiting' : 'Unknown', tone: w === true ? 'bad' : w === false ? 'ok' : 'neutral' });
+ return uiStyles() + '<div class="grid"><div>' + uiSection('Samsung tracking and ads', uiList(rows), 'Consents are read from the TV settings, servers are blocked in the home network by DNS (AdGuard and router). The TV checks this itself' + (pv.age >= 0 ? ', last check ' + Math.max(1, Math.round(pv.age / 60)) + ' min ago' : '') + '.') + '</div><div>' + uiSection('Firmware', uiList(fw)) + '</div></div>'; };
 
-P.system = () => '<div class="grid"><div><h2>System</h2><div class="kv"><span>Model</span><span>' + esc(S.tv.model) + '</span><span>Firmware</span><span>' + esc(S.tv.fw) + '</span><span>Tizen</span><span>' + esc(S.tv.tizen) + '</span><span>Firmware update</span>' + updTxt(S.tv) + '<span>Up since</span><span>' + fmtUp(S.tv.uptime) + '</span></div></div><div><h2>Actions</h2><div class="btns"><button class="btn" data-a="restart">' + svg('refresh') + 'Restart Quiet Home</button><button class="btn danger" data-a="poweroff" data-confirm="Turn the TV off?">' + svg('power') + 'Turn TV off</button></div></div></div>';
+P.system = () => uiStyles() + '<div class="grid"><div>' + uiSection('System', '<div class="qu-card">' + uiKeyValue([['Model', esc(S.tv.model)], ['Firmware', esc(S.tv.fw)], ['Tizen', esc(S.tv.tizen)], ['Firmware update', updTxt(S.tv)], ['Up since', fmtUp(S.tv.uptime)]]) + '</div>') + '</div><div>' +
+ uiSection('Actions', uiTileGrid(uiTile({ icon: 'update', title: 'Restart Quiet Home', sub: 'Reloads the app', attrs: 'data-a="restart"' }) + uiTile({ icon: 'power', title: 'Turn TV off', sub: 'Asks first', attrs: 'data-a="poweroff" data-confirm="Turn the TV off?"' }))) + '</div></div>';
 
 P.ha = () => '<div class="grid"><div><h2>Home Assistant</h2><div class="card"><div class="lbl">Connection</div><div class="big" style="font-size:40px"><span class="' + (S.ha.connected ? 'ok' : 'warn') + '">●</span> ' + (S.ha.connected ? 'Connected' : 'Offline') + '</div><div class="kv" style="margin-top:16px"><span>Server</span><span>' + esc(S.ha.host) + '</span><span>Events</span><span>' + (S.ha.events ? 'Live' : 'Polling') + '</span><span>Last popup</span><span>' + esc(S.ha.notify || '–') + '</span><span>Last answer</span><span>' + esc(S.last_answer || '–') + '</span><span>TV Mode</span><span>' + (S.ha.tvmode ? 'On' : 'Off') + '</span></div></div></div>' +
  '<div><h2>Test</h2><div class="btns"><button class="btn" data-a="notify">' + svg('bell') + 'Send test popup</button><button class="btn" data-a="question_test">' + svg('bell') + 'Test question</button><button class="btn" data-a="doorbell_test">' + svg('bell') + 'Test doorbell</button><button class="btn" data-a="panel">' + svg('bulb') + 'Quick controls</button><button class="btn" data-a="tvmode">' + svg('bulb') + 'Toggle TV Mode</button><button class="btn" data-a="reload">' + svg('refresh') + 'Reload data</button></div></div></div>';
 
+P.msgs = () => { const H = S.history || [], lbl = { notify: 'Popup', question: 'Question', camera: 'Camera', answer: 'Answer' };
+ const tm = t => { const d = new Date(t), now = new Date(); return (d.toDateString() === now.toDateString() ? '' : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' · ') + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+ return uiStyles() + '<div style="max-width:720px">' + uiSection('Messages on the TV', H.length ? '<div class="qu-card" style="padding:6px 14px">' + uiTimeline(H.map(h => ({ kind: h.kind, title: esc(h.title || lbl[h.kind] || h.kind), sub: esc((lbl[h.kind] || h.kind) + (h.text ? ' · ' + h.text : '')), time: tm(h.t) }))) + '</div>' : '<div class="qu-card" style="padding:16px;color:#9a978f">Nothing yet.</div>', 'Popups, questions, camera popups and answers since Quiet Home last started (newest first, up to 60).') + '</div>'; };
 P.cams = () => '<h2>Cameras</h2><div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">' + (S.cams || []).map((c, i) => '<button class="tile" data-a="cams" data-n="' + i + '">' + svg('cams') + '<b>' + esc(c.label) + '</b><span>Show on TV</span></button>').join('') + '</div><div class="btns" style="margin-top:18px"><button class="btn" data-a="cams">' + svg('grid') + 'All cameras on TV</button></div>';
 
 P.server = () => '<div class="grid"><div><h2>Server</h2><div class="kv"><span>TV address</span><span>' + esc(S.tv.ip) + '</span><span>This page</span><span>port ' + S.qh.lan + ', key protected</span><span>Dashboard</span><span>127.0.0.1:' + S.qh.local + ' (TV only)</span><span>Process</span><span>pid ' + S.qh.pid + ' · ' + S.qh.rss + ' MB</span><span>Version</span><span>' + esc(S.qh.version) + '</span></div></div><div><h2>Key</h2><p class="meta">This phone keeps the key until you sign out.</p><button class="btn" id="logout">' + svg('lock') + 'Sign out on this device</button></div></div>';
@@ -1274,7 +1861,7 @@ document.addEventListener('click', e => {
  if (a === 'shot') { toast('Taking screenshot…'); fetch('/api/qh/web/shot?t=' + Date.now(), { headers: { 'X-QH-Key': KEY } }).then(r => r.ok ? r.blob() : null).then(b => { if (b) { shotUrl = URL.createObjectURL(b); render(); } else toast('No screenshot'); }).catch(() => toast('No screenshot')); return; }
  if (a === 'inputsave') { const n = t.dataset.n; act('input', { n: +n, name: (document.getElementById('inn' + n) || {}).value || '', hidden: !!(document.getElementById('inh' + n) || {}).checked }, 'Saved'); return; }
  const extra = {}; if (t.dataset.n != null) extra.n = +t.dataset.n; if (t.dataset.id) extra.id = t.dataset.id; if (t.dataset.m != null) extra.m = +t.dataset.m; if (t.dataset.v != null) extra.v = t.dataset.v; if (t.dataset.f != null) extra.f = t.dataset.f;
- const msgs = { saverset: 'Screensaver time saved', wall: 'Saved', sleep: 'Sleep timer set', answer: 'Answered', panel: 'Quick controls on TV', doorbell_test: 'Doorbell popup sent', question_test: 'Question sent', photo_delete: 'Photo deleted', home: 'Quiet Home on TV', source: 'Input switched', cams: 'Cameras on TV', tvmode: 'TV Mode toggled', saver: 'Screensaver on', screenoff: 'Screen off', notify: 'Popup sent', reload: 'Reloaded', restart: 'Restarting…', launch: 'App started', poweroff: 'TV off' };
+ const msgs = { saverpick: 'Saved', saverset: 'Screensaver time saved', wall: 'Saved', sleep: 'Sleep timer set', answer: 'Answered', panel: 'Quick controls on TV', doorbell_test: 'Doorbell popup sent', question_test: 'Question sent', photo_delete: 'Photo deleted', home: 'Quiet Home on TV', source: 'Input switched', cams: 'Cameras on TV', tvmode: 'TV Mode toggled', saver: 'Screensaver on', screenoff: 'Screen off', notify: 'Popup sent', reload: 'Reloaded', restart: 'Restarting…', launch: 'App started', poweroff: 'TV off' };
  act(a, extra, msgs[a]);
 });
 document.addEventListener('change', async e => {

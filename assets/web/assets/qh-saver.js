@@ -116,11 +116,21 @@
         el.textContent = Math.round(w.temp) + '°  ·  ' + (WX[w.condition] || w.condition || '') + (w.city ? '  ·  ' + w.city : '');
       } else el.textContent = '';
     });
+    // values and extra lines switched off on the phone page stay hidden
+    getJson('/api/qh/saverhide', function (h) {
+      hide = h || { vals: [], extra: [] };
+      loadValues();
+    });
+  }
+
+  var hide = { vals: [], extra: [] };
+  function loadValues() {
     getJson('/api/home/info', function (r) {
-      var lines = (r && r.ok && r.lines) || [], html = '';
-      for (var i = 0; i < lines.length && i < 5; i++) {
+      var lines = (r && r.ok && r.lines) || [], html = '', n = 0;
+      for (var i = 0; i < lines.length && n < 5; i++) {
         var l = lines[i];
-        if (!l.v) continue;
+        if (!l.v || (hide.vals || []).indexOf(l.entity) >= 0) continue;
+        n++;
         var unit = l.unit || '';
         var val = esc(l.v) + (unit ? (/^[°%]/.test(unit) ? '' : ' ') + esc(unit) : '');
         html += '<div class="val"><div class="v">' + svg(l.icon) + val + '</div><div class="l">' + esc(l.label) + '</div></div>';
@@ -129,8 +139,10 @@
     });
     getJson('/api/qh/saverextra', function (r) {
       var items = (r && r.ok && r.items) || [], html = '';
-      for (var i = 0; i < items.length && i < 5; i++)
+      for (var i = 0; i < items.length && i < 5; i++) {
+        if ((hide.extra || []).indexOf(i) >= 0) continue;
         html += '<span>' + (window.qhIcon ? window.qhIcon(items[i].icon, 30) : '') + esc(items[i].text) + '</span>';
+      }
       root.querySelector('.extra').innerHTML = html;
     });
   }

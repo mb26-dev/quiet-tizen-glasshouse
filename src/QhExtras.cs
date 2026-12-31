@@ -232,6 +232,8 @@ public static class WebAdmin
     public static string WallMode = "auto", WallPhoto = "";
     public static bool WallDim;
     public static int SaverMin = 5;
+    public static readonly HashSet<string> SaverHideVals = new HashSet<string>();
+    public static readonly HashSet<int> SaverHideExtra = new HashSet<int>();
     static bool wallLoaded;
     public static void WallLoad()
     {
@@ -245,6 +247,8 @@ public static class WebAdmin
                 if (d.RootElement.TryGetProperty("photo", out var f)) WallPhoto = f.GetString() ?? "";
                 if (d.RootElement.TryGetProperty("dim", out var dm)) WallDim = dm.ValueKind == JsonValueKind.True;
                 if (d.RootElement.TryGetProperty("saver", out var sv) && sv.ValueKind == JsonValueKind.Number) SaverMin = sv.GetInt32();
+                if (d.RootElement.TryGetProperty("saver_hide_vals", out var hv) && hv.ValueKind == JsonValueKind.Array) foreach (var x in hv.EnumerateArray()) SaverHideVals.Add(x.GetString() ?? "");
+                if (d.RootElement.TryGetProperty("saver_hide_extra", out var he) && he.ValueKind == JsonValueKind.Array) foreach (var x in he.EnumerateArray()) if (x.ValueKind == JsonValueKind.Number) SaverHideExtra.Add(x.GetInt32());
             }
         }
         catch (Exception ex) { DebugLog.Warn("Web", "wallpaper setting unreadable", ex); }
@@ -272,6 +276,28 @@ public static class WebAdmin
         WallSave();
         return "{\"ok\":true}";
     }
+    // last 60 popups, questions, camera popups and answers (since the app started)
+    static readonly List<Dictionary<string, object>> history = new List<Dictionary<string, object>>();
+    public static void AddHistory(string kind, string title, string text)
+    {
+        lock (history)
+        {
+            history.Insert(0, new Dictionary<string, object> { ["t"] = DateTimeOffset.Now.ToUnixTimeMilliseconds(), ["kind"] = kind, ["title"] = title ?? "", ["text"] = text ?? "" });
+            if (history.Count > 60) history.RemoveAt(history.Count - 1);
+        }
+    }
+    static List<object> History() { lock (history) return history.Select(h => (object)new Dictionary<string, object>(h)).ToList(); }
+
+    // which values and extra lines the screensaver shows (toggled on the phone page)
+    public static void SaverPick(string kind, string what)
+    {
+        WallLoad();
+        if (kind == "val" && !string.IsNullOrEmpty(what)) { if (!SaverHideVals.Remove(what)) SaverHideVals.Add(what); }
+        else if (kind == "extra" && int.TryParse(what, out var i) && i >= 0 && i < 10) { if (!SaverHideExtra.Remove(i)) SaverHideExtra.Add(i); }
+        else return;
+        WallSave();
+    }
+    public static object SaverHidden() { WallLoad(); return new Dictionary<string, object> { ["vals"] = SaverHideVals.ToList(), ["extra"] = SaverHideExtra.ToList() }; }
     // screensaver delay in minutes, 0 = off
     public static void SetSaverMin(int m)
     {
@@ -281,7 +307,7 @@ public static class WebAdmin
     }
     static void WallSave()
     {
-        try { System.IO.File.WriteAllText(WallCfg, JsonSerializer.Serialize(new Dictionary<string, object> { ["mode"] = WallMode, ["photo"] = WallPhoto, ["dim"] = WallDim, ["saver"] = SaverMin })); }
+        try { System.IO.File.WriteAllText(WallCfg, JsonSerializer.Serialize(new Dictionary<string, object> { ["mode"] = WallMode, ["photo"] = WallPhoto, ["dim"] = WallDim, ["saver"] = SaverMin, ["saver_hide_vals"] = SaverHideVals.ToList(), ["saver_hide_extra"] = SaverHideExtra.ToList() })); }
         catch (Exception ex) { DebugLog.Warn("Web", "wallpaper setting not saved", ex); }
         DebugLog.Info("Web", "wallpaper " + WallMode + (WallMode == "photo" ? " " + WallPhoto : "") + (WallDim ? " dim" : ""));
     }
@@ -657,7 +683,7 @@ public static class WebAdmin
         var cfg = HomeAssistant.Config;
         string host = ""; try { host = new Uri(cfg?.Url ?? "").Host; } catch { }
         var cams = new List<object>(); if (cfg?.Cameras != null) foreach (var c in cfg.Cameras) cams.Add(new Dictionary<string, object> { ["label"] = c.Label ?? c.Tile });
-        var vals = new List<object>(); if (cfg?.Values != null) foreach (var v in cfg.Values) vals.Add(v.Label ?? v.Entity);
+        WallLoad(); var vals = new List<object>(); if (cfg?.Values != null) foreach (var v in cfg.Values) { var hs = HomeAssistant.Get(v.Entity); string lb = !string.IsNullOrEmpty(v.Label) ? v.Label : (hs != null && !string.IsNullOrEmpty(hs.Name) ? hs.Name : v.Entity); vals.Add(new Dictionary<string, object> { ["entity"] = v.Entity, ["label"] = lb, ["on"] = !SaverHideVals.Contains(v.Entity) }); }
         bool tvmode = false; string cond = ""; object temp = null; var now = new List<object>(); var dcards = new List<object>();
         try
         {
@@ -706,6 +732,7 @@ public static class WebAdmin
             ["question"] = QuestionJsonObj(), ["last_answer"] = LastAnswer, ["panel"] = TvNotify.PanelOpen,
             ["photos"] = Photos(),
             ["wall"] = WallState(),
+            ["history"] = History(),
             ["privacy"] = new Dictionary<string, object> { ["checks"] = privCache, ["age"] = privCache == null ? -1 : (long)(DateTime.UtcNow - privAt).TotalSeconds }
         };
         return JsonSerializer.Serialize(o);
@@ -725,7 +752,8 @@ public static class WebAdmin
     static List<object> SaverLines()
     {
         var l = new List<object>();
-        try { if (QhExtras.Saver() is Dictionary<string, object> s && s.TryGetValue("items", out var x) && x is System.Collections.IEnumerable e) foreach (var it in e) if (it is Dictionary<string, object> d && d.TryGetValue("text", out var t)) l.Add(t); } catch { }
+        int i = 0;
+        try { if (QhExtras.Saver() is Dictionary<string, object> s && s.TryGetValue("items", out var x) && x is System.Collections.IEnumerable e) foreach (var it in e) if (it is Dictionary<string, object> d && d.TryGetValue("text", out var t)) { l.Add(new Dictionary<string, object> { ["i"] = i, ["text"] = t, ["on"] = !SaverHideExtra.Contains(i) }); i++; } } catch { }
         return l;
     }
 

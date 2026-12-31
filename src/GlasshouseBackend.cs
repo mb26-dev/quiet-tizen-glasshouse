@@ -72,6 +72,7 @@ public sealed class GlasshouseBackend
                 }
                 case "/api/qh/status": return Ok(QhExtras.Status());
                 case "/api/qh/saverextra": return Ok(QhExtras.Saver());
+                case "/api/qh/saverhide": return Ok(WebAdmin.SaverHidden());
                 case "/api/qh/cams": return Ok(QhExtras.Cameras());
                 case "/api/qh/camstats": return Ok(HaCams.Stats());
                 case "/api/qh/whoami": return Ok(new Dictionary<string, object> { ["ok"] = true, ["pid"] = System.Diagnostics.Process.GetCurrentProcess().Id, ["paused"] = IsPaused != null && IsPaused() });
@@ -341,7 +342,7 @@ public sealed class GlasshouseBackend
             string icon = s == null ? "" : s.DeviceClass == "temperature" ? "thermometer" : s.DeviceClass == "power" || s.DeviceClass == "energy" ? "flash"
                 : s.DeviceClass == "battery" ? "battery" : (s.DeviceClass ?? "").StartsWith("pm") ? "home" : s.DeviceClass == "carbon_dioxide" ? "cloud" : "";
             string label = !string.IsNullOrEmpty(v.Label) ? v.Label : (s != null && !string.IsNullOrEmpty(s.Name) ? s.Name : v.Entity);
-            lines.Add(new Dictionary<string, object> { ["icon"] = icon, ["label"] = label, ["before"] = null, ["v"] = val, ["unit"] = unit });
+            lines.Add(new Dictionary<string, object> { ["icon"] = icon, ["label"] = label, ["entity"] = v.Entity, ["before"] = null, ["v"] = val, ["unit"] = unit });
         }
         return lines;
     }
