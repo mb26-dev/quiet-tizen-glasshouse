@@ -126,7 +126,7 @@ public sealed class QuietHome : NUIApplication
    case "photo_delete": WebAdmin.PhotoDelete(o.TryGetValue("f",out var pf)?Convert.ToString(pf):""); break;
    case "poweroff": WebAdmin.Key("XF86PowerOff"); break;
    case "restart": {
-    try{var p=new System.Diagnostics.Process();p.StartInfo.FileName="/bin/sh";p.StartInfo.Arguments="-c \"sleep 3; app_launcher -s com.samsung.tv.weather-viewer\"";p.StartInfo.UseShellExecute=false;p.StartInfo.CreateNoWindow=true;p.Start();}catch{}
+    Shell.Spawn("sleep 3; app_launcher -s com.samsung.tv.weather-viewer");
     DebugLog.Info("Web","restart requested");Environment.Exit(0);break; }
   }
  }
@@ -520,14 +520,7 @@ public sealed class QuietHome : NUIApplication
             int cur;
             if(NativeCapabilities.GetVconfInt("memory/system/source_type", out cur) && cur == source) { DebugLog.Info("CEC", "already on source " + source + ", no switch"); try{ Window.Instance.Lower(); }catch{} }
             else NativeCapabilities.SwitchHdmiSource(source);
-            try{
-                var p = new System.Diagnostics.Process();
-                p.StartInfo.FileName = "app_launcher";
-                p.StartInfo.Arguments = "-u 5001 -s org.tizen.tv-viewer";
-                p.StartInfo.UseShellExecute = false;
-                p.StartInfo.CreateNoWindow = true;
-                p.Start();
-            }catch{}
+            Shell.Spawn("app_launcher -u 5001 -s org.tizen.tv-viewer");
             WriteState("cec_switch:" + source);
         }catch(Exception ex){ DebugLog.Warn("CEC", "BringSourceForeground failed for " + source, ex); }
     }
@@ -605,20 +598,8 @@ public sealed class QuietHome : NUIApplication
         System.Threading.Tasks.Task.Run(() => {
             try{
                 System.Threading.Thread.Sleep(800);
-                var p = new System.Diagnostics.Process();
-                p.StartInfo.FileName = "gdbus";
-                p.StartInfo.Arguments = "call --timeout 3 --system --dest org.tizen.tv.hdmicec --object-path /org/tizen/tv/hdmicec --method org.tizen.tv.HdmiCec.SetActiveSource";
-                p.StartInfo.UseShellExecute = false;
-                p.StartInfo.RedirectStandardOutput = true;
-                p.StartInfo.RedirectStandardError = true;
-                p.StartInfo.CreateNoWindow = true;
-                p.Start();
-                var so = p.StandardOutput.ReadToEndAsync();
-                var se = p.StandardError.ReadToEndAsync();
-                bool done = p.WaitForExit(8000);
-                string o = ((so.IsCompleted ? so.Result : "") + " " + (se.IsCompleted ? se.Result : "")).Trim();
-                if(!done){ try{ p.Kill(); }catch{} }
-                DebugLog.Info("CEC", "SetActiveSource done=" + done + " exit=" + (done ? p.ExitCode.ToString() : "-") + " out=" + o);
+                string o = Shell.Run("gdbus call --timeout 3 --system --dest org.tizen.tv.hdmicec --object-path /org/tizen/tv/hdmicec --method org.tizen.tv.HdmiCec.SetActiveSource 2>&1", out int rc).Trim();
+                DebugLog.Info("CEC", "SetActiveSource rc=" + rc + " out=" + o);
             }catch(Exception ex){ DebugLog.Warn("CEC", "SetActiveSource failed", ex); }
         });
     }

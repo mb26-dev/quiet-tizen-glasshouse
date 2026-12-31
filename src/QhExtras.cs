@@ -740,13 +740,9 @@ public static class WebAdmin
         ssidAt = DateTime.UtcNow;
         try
         {
-            var psi = new System.Diagnostics.ProcessStartInfo("/usr/bin/vconftool", "get memory/wifi/connected_ap_name") { RedirectStandardOutput = true, UseShellExecute = false };
-            using (var pr = System.Diagnostics.Process.Start(psi))
-            {
-                string o = pr.StandardOutput.ReadToEnd(); pr.WaitForExit(3000);
-                var m = System.Text.RegularExpressions.Regex.Match(o, "value = (.*) \\(String\\)");
-                ssid = m.Success ? m.Groups[1].Value.Trim() : "";
-            }
+            string o = Shell.Run("/usr/bin/vconftool get memory/wifi/connected_ap_name 2>/dev/null", out _);
+            var m = System.Text.RegularExpressions.Regex.Match(o, "value = (.*) \\(String\\)");
+            ssid = m.Success ? m.Groups[1].Value.Trim() : "";
         }
         catch { ssid = ""; }
         return ssid;
@@ -815,10 +811,8 @@ public static class WebAdmin
                 }
                 try
                 {
-                    var psi = new System.Diagnostics.ProcessStartInfo("/usr/bin/vconftool", "get db/homedatacontrol/disclaimeragrees") { RedirectStandardOutput = true, UseShellExecute = false };
-                    using (var pr = System.Diagnostics.Process.Start(psi))
                     {
-                        var o = pr.StandardOutput.ReadToEnd(); pr.WaitForExit(3000);
+                        var o = Shell.Run("/usr/bin/vconftool get db/homedatacontrol/disclaimeragrees 2>/dev/null", out _);
                         int i0 = o.IndexOf('{'), i1 = o.LastIndexOf('}');
                         if (i0 >= 0 && i1 > i0)
                             using (var doc = JsonDocument.Parse(o.Substring(i0, i1 - i0 + 1)))
@@ -967,10 +961,7 @@ public static class WebAdmin
         {
             string f = "/tmp/qh-web-shot.png";
             try { System.IO.File.Delete(f); } catch { }
-            var p = new System.Diagnostics.Process();
-            p.StartInfo.FileName = "enlightenment_info"; p.StartInfo.Arguments = "-dump_screen -p /tmp/ -n qh-web-shot.png"; p.StartInfo.UseShellExecute = false; p.StartInfo.CreateNoWindow = true;
-            p.StartInfo.RedirectStandardOutput = true; p.StartInfo.RedirectStandardError = true;
-            p.Start(); p.WaitForExit(10000);
+            Shell.Run("enlightenment_info -dump_screen -p /tmp/ -n qh-web-shot.png 2>&1", out _);
             for (int i = 0; i < 20 && !System.IO.File.Exists(f); i++) Thread.Sleep(150);
             if (System.IO.File.Exists(f)) return (200, "image/png", System.IO.File.ReadAllBytes(f));
         }
@@ -1054,4 +1045,32 @@ public static class WebAdmin
         catch { return (404, "text/plain", new byte[0]); }
     }
 
+}
+
+// Child processes through libc instead of System.Diagnostics.Process. .NET Core 3.1 ends the whole app with
+// FailFast (SIGABRT, no exception) when other code in the process reaps one of its children first, and the
+// TV's UI libraries do exactly that. pclose() only returns -1 in that case. Fixed commands only, never user input.
+static class Shell
+{
+    [System.Runtime.InteropServices.DllImport("libc.so.6")] static extern IntPtr popen(string command, string type);
+    [System.Runtime.InteropServices.DllImport("libc.so.6")] static extern int pclose(IntPtr f);
+    [System.Runtime.InteropServices.DllImport("libc.so.6")] static extern UIntPtr fread(byte[] buf, UIntPtr size, UIntPtr n, IntPtr f);
+
+    public static string Run(string cmd, out int rc)
+    {
+        rc = -1;
+        var f = popen(cmd, "re"); // e: the pipe is not inherited by other children
+        if (f == IntPtr.Zero) return "";
+        var ms = new System.IO.MemoryStream(); var buf = new byte[4096];
+        try { while (true) { int n = (int)fread(buf, (UIntPtr)1, (UIntPtr)buf.Length, f); if (n <= 0) break; ms.Write(buf, 0, n); } }
+        finally { rc = pclose(f); }
+        return System.Text.Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    // start and forget: the shell returns at once, the command runs on by itself
+    public static void Spawn(string cmd)
+    {
+        try { Run("(" + cmd + ") >/dev/null 2>&1 </dev/null &", out _); }
+        catch (Exception ex) { DebugLog.Warn("Shell", "spawn failed", ex); }
+    }
 }
