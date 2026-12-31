@@ -620,7 +620,7 @@ public static class WebAdmin
     {
         try
         {
-            var t = System.Threading.Tasks.Task.Run(() => System.Net.Dns.GetHostAddresses(host));
+            var t = System.Net.Dns.GetHostAddressesAsync(host); // no extra pool thread per lookup
             if (!t.Wait(4000)) return false;
             foreach (var a in t.Result) { var s = a.ToString(); if (s != "0.0.0.0" && s != "::") return false; }
             return true;
@@ -631,7 +631,8 @@ public static class WebAdmin
     static void ProbePrivacy()
     {
         if (Interlocked.Exchange(ref privBusy, 1) == 1) return;
-        System.Threading.Tasks.Task.Run(() =>
+        // own thread: the DNS probes block for seconds and must not starve the pool the web server runs on
+        new Thread(() =>
         {
             try
             {
@@ -665,7 +666,7 @@ public static class WebAdmin
             }
             catch { }
             finally { privBusy = 0; }
-        });
+        }) { IsBackground = true, Name = "privacy-probe" }.Start();
     }
 
     public static string State()

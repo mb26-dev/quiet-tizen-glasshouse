@@ -2257,5 +2257,5 @@ public sealed class QuietHome : NUIApplication
   try{File.AppendAllText("/tmp/quiet-home-live.log",DateTime.Now.ToString("HH:mm:ss.fff")+" [INFO] Instance: duplicate pid "+System.Diagnostics.Process.GetCurrentProcess().Id+" handed over and exits\n");}catch{}
   return false;
  }
-public static void Main(string[] args){if(!TakeInstanceLock())return;AppDomain.CurrentDomain.UnhandledException+=(o,e)=>{try{DebugLog.Error("Crash",e.ExceptionObject?.ToString()??"unknown");}catch{}};using(var app=new QuietHome())app.Run(args);}
+public static void Main(string[] args){if(!TakeInstanceLock())return;System.Threading.ThreadPool.SetMinThreads(32,32);AppDomain.CurrentDomain.UnhandledException+=(o,e)=>{try{DebugLog.Error("Crash",e.ExceptionObject?.ToString()??"unknown");}catch{}};using(var app=new QuietHome())app.Run(args);}
 }
