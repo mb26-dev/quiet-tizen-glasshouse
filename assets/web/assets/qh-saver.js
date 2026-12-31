@@ -40,6 +40,9 @@
       '#qhSaver .time{font-family:Outfit,sans-serif;font-weight:300;font-size:230px;line-height:1;letter-spacing:-4px;color:#e8c04a}' +
       '#qhSaver .time i{font-style:normal;opacity:.55;padding:0 4px}' +
       '#qhSaver .date{font-size:42px;margin-top:18px;opacity:.85;color:#e8c04a}' +
+      '#qhSaver .music{display:flex;align-items:center;justify-content:center;gap:14px;font-size:30px;margin-top:14px;color:#ece7df;opacity:.75;max-width:1500px;overflow:hidden;text-overflow:ellipsis}' +
+      '#qhSaver .music:empty{display:none}' +
+      '#qhSaver .music svg{flex:none;color:#e8c04a}' +
       '#qhSaver .wx{font-size:30px;margin-top:10px;opacity:.55}' +
       '#qhSaver .vals{display:flex;justify-content:center;margin-top:64px}' +
       '#qhSaver .val{padding:0 40px;border-left:1px solid rgba(255,255,255,.18)}' +
@@ -52,7 +55,7 @@
     document.head.appendChild(css);
     root = document.createElement('div');
     root.id = 'qhSaver';
-    root.innerHTML = '<div class="bg"></div><div class="shade"></div><div class="blk"><div class="time"></div><div class="date"></div><div class="wx"></div><div class="vals"></div><div class="extra"></div></div>';
+    root.innerHTML = '<div class="bg"></div><div class="shade"></div><div class="blk"><div class="time"></div><div class="date"></div><div class="music"></div><div class="wx"></div><div class="vals"></div><div class="extra"></div></div>';
     document.body.appendChild(root);
     block = root.querySelector('.blk');
   }
@@ -147,6 +150,20 @@
     });
   }
 
+  // what is playing right now (the music line of the dashboard data), under the date; empty when nothing plays
+  var musicTimer = null;
+  var NOTE = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l10-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>';
+  function loadMusic() {
+    getJson('/api/qh/dash', function (r) {
+      if (!root) return;
+      var el = root.querySelector('.music'), now = (r && r.ok && r.data && r.data.now) || [], t = '';
+      for (var i = 0; i < now.length; i++) if (now[i] && now[i].icon === 'music' && now[i].text) { t = now[i].text; break; }
+      if (!t) { el.innerHTML = ''; return; }
+      var sp = document.createElement('span'); sp.textContent = t;
+      el.innerHTML = NOTE; el.appendChild(sp);
+    });
+  }
+
   var pendingShow = false;
   window.qhSaver = function (show) {
     // cameras open: wait; if the camera page later closes by itself (no key for 15 min), show the saver then
@@ -160,11 +177,13 @@
       tick();
       root.classList.add('on');
       timer = setInterval(tick, 60000);
+      loadMusic(); musicTimer = setInterval(loadMusic, 20000);
       // the clock changes on the minute: one quick catch-up after the first tick
       setTimeout(function () { if (on) tick(); }, (60 - new Date().getSeconds()) * 1000 + 200);
     } else {
       root.classList.remove('on');
       if (timer) { clearInterval(timer); timer = null; }
+      if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
     }
   };
 

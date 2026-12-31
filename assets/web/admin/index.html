@@ -224,6 +224,7 @@ function demoState() {
   ha: { connected: true, host: '192.168.1.10', notify: 'Mailbox · 14:34', tvmode: true, dash_age: 4, events: true },
   dash: { now: [{ icon: 'unlock', text: 'Terrace door open', warn: true }, { icon: 'music', text: 'Hits Radio (Manchester) · Teddy Swims' }], cond: 'Partly cloudy', temp: 33, slot: 'afternoon', cards: ['Energy', 'Orders', 'Diesel'], dock: ['Fire TV', 'Cameras', 'TV Mode', 'Apps'] },
   history: [{ t: Date.now() - 6e5, kind: 'answer', title: 'laundry_light', text: 'Yes · phone' }, { t: Date.now() - 7e5, kind: 'question', title: 'Laundry is done', text: 'Turn on the bathroom light?' }, { t: Date.now() - 36e5, kind: 'camera', title: 'Doorbell', text: 'house_entrance_hd' }, { t: Date.now() - 864e5, kind: 'notify', title: 'Mailbox', text: 'Post has arrived' }],
+  autooff: { away: true, night: true, night_min: 60, pending: false, reason: '', persons: [{ entity: 'person.alex', name: 'Alex', state: 'home' }, { entity: 'person.sam', name: 'Sam', state: 'not_home' }] },
   saver: { after: 5, values: [{ entity: 'sensor.outside_temperature', label: 'Outside', on: true }, { entity: 'sensor.living_room_temperature', label: 'Living room', on: true }, { entity: 'sensor.pm25', label: 'PM2.5', on: true }, { entity: 'sensor.co2', label: 'CO2', on: false }, { entity: 'sensor.power', label: 'Power', on: true }], extra: [{ i: 0, text: 'Sunset 18:17', on: true }, { i: 1, text: 'High tide 15:24', on: true }] },
   cams: [{ label: 'Front door' }, { label: 'Garden' }, { label: 'Driveway' }, { label: 'Doorbell' }], privacy: { age: 240, checks: [{ name: 'Viewing information (TV setting)', sub: 'Samsung consent for ACR', blocked: true, kind: 'consent' }, { name: 'Interest-based ads (TV setting)', sub: 'Samsung consent for ad profiling', blocked: true, kind: 'consent' }, { name: 'Ad servers', sub: 'Ads in the Samsung menus and apps', blocked: true }, { name: 'Viewing data (ACR)', sub: 'Content recognition and usage reports', blocked: true }, { name: 'Advertising ID', sub: 'Ad profile tied to the TV', blocked: true }] },
   inputs: [{ n: 1, name: 'HDMI 1' }, { n: 2, name: 'Fire TV', hdmi: 2 }, { n: 3, name: 'HDMI 3' }, { n: 4, name: 'HDMI 4' }],
@@ -1819,8 +1820,15 @@ P.privacy = () => { const pv = S.privacy || {}, ch = pv.checks, w = S.tv && S.tv
  const fw = uiStatusRow({ icon: 'update', title: 'Firmware update', sub: 'An update the TV downloaded on its own would end root and Quiet Home', status: w === true ? 'Downloaded' : w === false ? 'None waiting' : 'Unknown', tone: w === true ? 'bad' : w === false ? 'ok' : 'neutral' });
  return uiStyles() + '<div class="grid"><div>' + uiSection('Samsung tracking and ads', uiList(rows), 'Consents are read from the TV settings, servers are blocked in the home network by DNS (AdGuard and router). The TV checks this itself' + (pv.age >= 0 ? ', last check ' + Math.max(1, Math.round(pv.age / 60)) + ' min ago' : '') + '.') + '</div><div>' + uiSection('Firmware', uiList(fw)) + '</div></div>'; };
 
-P.system = () => uiStyles() + '<div class="grid"><div>' + uiSection('System', '<div class="qu-card">' + uiKeyValue([['Model', esc(S.tv.model)], ['Firmware', esc(S.tv.fw)], ['Tizen', esc(S.tv.tizen)], ['Firmware update', updTxt(S.tv)], ['Up since', fmtUp(S.tv.uptime)]]) + '</div>') + '</div><div>' +
- uiSection('Actions', uiTileGrid(uiTile({ icon: 'update', title: 'Restart Quiet Home', sub: 'Reloads the app', attrs: 'data-a="restart"' }) + uiTile({ icon: 'power', title: 'Turn TV off', sub: 'Asks first', attrs: 'data-a="poweroff" data-confirm="Turn the TV off?"' }))) + '</div></div>';
+P.system = () => { const ao = S.autooff || { persons: [] }, ps = ao.persons || [];
+ const pst = p => p.state === 'home' ? ['Home', 'ok'] : (p.state === 'unknown' || p.state === 'unavailable') ? ['Unknown', 'warn'] : ['Away', 'neutral'];
+ return uiStyles() + '<div class="grid"><div>' + uiSection('System', '<div class="qu-card">' + uiKeyValue([['Model', esc(S.tv.model)], ['Firmware', esc(S.tv.fw)], ['Tizen', esc(S.tv.tizen)], ['Firmware update', updTxt(S.tv)], ['Up since', fmtUp(S.tv.uptime)]]) + '</div>') +
+ uiSection('Actions', uiTileGrid(uiTile({ icon: 'update', title: 'Restart Quiet Home', sub: 'Reloads the app', attrs: 'data-a="restart"' }) + uiTile({ icon: 'power', title: 'Turn TV off', sub: 'Asks first', attrs: 'data-a="poweroff" data-confirm="Turn the TV off?"' }))) +
+ uiSection('Backup', uiTileGrid(uiTile({ icon: 'update', title: 'Save backup', sub: 'Settings, photos, inputs, messages', attrs: 'data-a="backup"' }) + '<label class="qu-tile" style="cursor:pointer"><span class="qu-ico">' + uiIcon('photo') + '</span><div class="qu-tile-text"><div class="qu-tile-title">Restore</div><div class="qu-tile-sub">From a backup file</div></div><input type="file" id="restoreup" accept="application/json,.json" style="display:none"></label>'), 'A Samsung update can take root and Quiet Home away. With a backup everything set here is back in a minute.') + '</div><div>' +
+ uiSection('Turns itself off', uiList(uiToggleRow({ icon: 'home', title: 'When everyone is away', sub: 'All people in Home Assistant away for 10 min', on: !!ao.away, attrs: 'data-a="autooff" data-v="away"' }) + uiToggleRow({ icon: 'moon', title: 'At night after the screensaver', sub: 'Between 22:00 and 06:00', on: !!ao.night, attrs: 'data-a="autooff" data-v="night"' })) +
+  (ao.night ? '<div style="margin-top:10px">' + uiSegmented([30, 60, 90, 120].map(m => ({ label: m + ' min', active: ao.night_min === m, attrs: 'data-a="autooff" data-v="night_min" data-m="' + m + '"' }))) + '</div>' : ''),
+  'Before it turns off, the TV shows a warning for one minute. A key on the remote keeps it on' + (ao.pending ? '. <b style="color:#e8c04a">Turning off now: ' + esc(ao.reason) + '</b> — set the sleep timer to Off to stop it' : '') + '.') +
+ (ao.away ? uiSection('People', ps.length ? uiList(ps.map(p => { const t = pst(p); return uiStatusRow({ icon: 'home', title: esc(p.name), sub: esc(p.entity), status: t[0], tone: t[1] }); }).join('')) : quEmpty('Reading the people from Home Assistant…')) : '') + '</div></div>'; };
 
 
 P.msgs = () => { const H = S.history || [], lbl = { notify: 'Popup', question: 'Question', camera: 'Camera', answer: 'Answer' };
@@ -1868,12 +1876,41 @@ document.addEventListener('click', e => {
  if (t.dataset.k) { key(t.dataset.k); return; }
  const a = t.dataset.a;
  if (a === 'vol') { openRemote(); return; }
+ if (a === 'backup') { doBackup(); return; }
  if (a === 'logrefresh') { logLines = []; render(); return; }
  if (a === 'shot') { toast('Taking screenshot…'); fetch('/api/qh/web/shot?t=' + Date.now(), { headers: { 'X-QH-Key': KEY } }).then(r => r.ok ? r.blob() : null).then(b => { if (b) { shotUrl = URL.createObjectURL(b); render(); } else toast('No screenshot'); }).catch(() => toast('No screenshot')); return; }
  if (a === 'inputsave') { const n = t.dataset.n; act('input', { n: +n, name: (document.getElementById('inn' + n) || {}).value || '', hidden: !!(document.getElementById('inh' + n) || {}).checked }, 'Saved'); return; }
  const extra = {}; if (t.dataset.n != null) extra.n = +t.dataset.n; if (t.dataset.id) extra.id = t.dataset.id; if (t.dataset.m != null) extra.m = +t.dataset.m; if (t.dataset.v != null) extra.v = t.dataset.v; if (t.dataset.f != null) extra.f = t.dataset.f;
- const msgs = { saverpick: 'Saved', saverset: 'Screensaver time saved', wall: 'Saved', sleep: 'Sleep timer set', answer: 'Answered', panel: 'Quick controls on TV', doorbell_test: 'Doorbell popup sent', question_test: 'Question sent', photo_delete: 'Photo deleted', home: 'Quiet Home on TV', source: 'Input switched', cams: 'Cameras on TV', tvmode: 'TV Mode toggled', saver: 'Screensaver on', screenoff: 'Screen off', notify: 'Popup sent', reload: 'Reloaded', restart: 'Restarting…', launch: 'App started', poweroff: 'TV off' };
+ const msgs = { autooff: 'Saved', saverpick: 'Saved', saverset: 'Screensaver time saved', wall: 'Saved', sleep: 'Sleep timer set', answer: 'Answered', panel: 'Quick controls on TV', doorbell_test: 'Doorbell popup sent', question_test: 'Question sent', photo_delete: 'Photo deleted', home: 'Quiet Home on TV', source: 'Input switched', cams: 'Cameras on TV', tvmode: 'TV Mode toggled', saver: 'Screensaver on', screenoff: 'Screen off', notify: 'Popup sent', reload: 'Reloaded', restart: 'Restarting…', launch: 'App started', poweroff: 'TV off' };
  act(a, extra, msgs[a]);
+});
+async function doBackup() {
+ if (DEMO) { toast('Backup saved'); return; }
+ try {
+  toast('Making backup…');
+  const r = await fetch('/api/qh/web/backup?t=' + Date.now(), { headers: { 'X-QH-Key': KEY } });
+  if (!r.ok) { toast('Backup failed'); return; }
+  const b = await r.blob(), a = document.createElement('a'), d = new Date();
+  a.href = URL.createObjectURL(b); a.download = 'quiet-home-backup-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.json';
+  document.body.appendChild(a); a.click(); a.remove(); toast('Backup saved (' + Math.round(b.size / 1024) + ' KB)');
+ } catch (err) { toast('Backup failed'); }
+}
+document.addEventListener('change', async e => {
+ if (e.target.id !== 'restoreup') return;
+ const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+ let bk; try { bk = JSON.parse(await f.text()); } catch (err) { toast('Not a backup file'); return; }
+ if (!bk || bk.format !== 'quiet-home-backup') { toast('Not a Quiet Home backup'); return; }
+ const photos = bk.photos || [], have = (S.photos || []).length;
+ if (!confirm('Restore the backup from ' + String(bk.created || '').slice(0, 10) + '? Settings, inputs and messages are replaced' + (photos.length ? ', ' + photos.length + ' photos are added' + (have ? ' to the ' + have + ' already on the TV' : '') : '') + '.')) return;
+ const map = {}; let n = 0;
+ for (const p of photos) {
+  toast('Photo ' + (++n) + ' / ' + photos.length + '…');
+  try { const r = await api('photo', { data: 'data:image/jpeg;base64,' + p.data }); if (r && r.ok && r.name) map[p.name] = r.name; } catch (err) {}
+ }
+ if (bk.wall && bk.wall.photo) bk.wall.photo = map[bk.wall.photo] || '';
+ delete bk.photos;
+ try { const r = await api('restore', bk); toast(r && r.ok ? 'Backup restored' : (r && r.error) || 'Restore failed'); } catch (err) { toast('Restore failed'); }
+ load();
 });
 document.addEventListener('change', async e => {
  if (e.target.id !== 'photoup') return;

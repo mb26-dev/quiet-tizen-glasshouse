@@ -231,6 +231,7 @@ public static class WebAdmin
     const string WallCfg = "/opt/usr/home/owner/data/qh-wall.json";
     public static string WallMode = "auto", WallPhoto = "";
     public static bool WallDim;
+    public static bool OffAway, OffNight; public static int OffNightMin = 60;
     public static int SaverMin = 5;
     public static readonly HashSet<string> SaverHideVals = new HashSet<string>();
     public static readonly HashSet<int> SaverHideExtra = new HashSet<int>();
@@ -247,6 +248,9 @@ public static class WebAdmin
                 if (d.RootElement.TryGetProperty("photo", out var f)) WallPhoto = f.GetString() ?? "";
                 if (d.RootElement.TryGetProperty("dim", out var dm)) WallDim = dm.ValueKind == JsonValueKind.True;
                 if (d.RootElement.TryGetProperty("saver", out var sv) && sv.ValueKind == JsonValueKind.Number) SaverMin = sv.GetInt32();
+                if (d.RootElement.TryGetProperty("off_away", out var oa)) OffAway = oa.ValueKind == JsonValueKind.True;
+                if (d.RootElement.TryGetProperty("off_night", out var on)) OffNight = on.ValueKind == JsonValueKind.True;
+                if (d.RootElement.TryGetProperty("off_night_min", out var om) && om.ValueKind == JsonValueKind.Number) OffNightMin = Math.Max(15, Math.Min(240, om.GetInt32()));
                 if (d.RootElement.TryGetProperty("saver_hide_vals", out var hv) && hv.ValueKind == JsonValueKind.Array) foreach (var x in hv.EnumerateArray()) SaverHideVals.Add(x.GetString() ?? "");
                 if (d.RootElement.TryGetProperty("saver_hide_extra", out var he) && he.ValueKind == JsonValueKind.Array) foreach (var x in he.EnumerateArray()) if (x.ValueKind == JsonValueKind.Number) SaverHideExtra.Add(x.GetInt32());
             }
@@ -328,9 +332,151 @@ public static class WebAdmin
         if (m != 0 && m != 2 && m != 5 && m != 10 && m != 15 && m != 30) return;
         SaverMin = m; WallSave();
     }
+    // ---- the TV turns itself off: everyone away (Home Assistant person entities), or a long screensaver at night.
+    // Both go through the sleep timer with one minute warning; a key on the remote or the phone page stops it.
+    public static void AutoOffSet(string what, int minutes)
+    {
+        WallLoad();
+        if (what == "away") OffAway = !OffAway;
+        else if (what == "night") OffNight = !OffNight;
+        else if (what == "night_min") OffNightMin = Math.Max(15, Math.Min(240, minutes));
+        else return;
+        if (!OffAway) awayFired = false;
+        WallSave();
+        DebugLog.Info("Web", "auto off: away " + OffAway + ", night " + OffNight + " after " + OffNightMin + " min");
+    }
+    static DateTime? saverSince, awaySince; static bool someoneWasHome, awayFired, autoSleep; static string autoReason = "";
+    static DateTime lastAutoTick = DateTime.MinValue, personsAt = DateTime.MinValue, personListAt = DateTime.MinValue;
+    static volatile bool personsBusy; static List<string> personIds = new List<string>();
+    static Dictionary<string, (string name, string state)> personStates = new Dictionary<string, (string, string)>();
+    static bool TvIsOn() => NativeCapabilities.GetVconfInt("memory/pm/state", out int pm) && pm == 1;
+    static bool NightHours() { int h = DateTime.Now.Hour; return h >= 22 || h < 6; }
+    /// <summary>Called by the UI pump. saverOn: Quiet Home shows its screensaver; idleMs: time since the last key Quiet Home saw.</summary>
+    public static void AutoOffTick(bool saverOn, bool paused, long idleMs)
+    {
+        // a key after the warning keeps the TV on
+        if (autoSleep && SleepAt.HasValue && idleMs < 50_000)
+        {
+            autoSleep = false; SleepAt = null; DebugLog.Info("Web", "auto off cancelled by a key");
+            TvNotify.Pending = "{\"title\":\"Stays on\",\"message\":\"The TV does not turn off\",\"timeout\":5,\"color\":\"#43a047\"}";
+        }
+        if (autoSleep && !SleepAt.HasValue) autoSleep = false;   // cancelled on the phone page or done
+        if ((DateTime.UtcNow - lastAutoTick).TotalSeconds < 10) return;
+        lastAutoTick = DateTime.UtcNow;
+        WallLoad();
+        // night: Quiet Home's own screensaver has been on this long between 22:00 and 06:00
+        if (OffNight && saverOn && !paused) { if (!saverSince.HasValue) saverSince = DateTime.UtcNow; }
+        else saverSince = null;
+        if (saverSince.HasValue && NightHours() && !SleepAt.HasValue && (DateTime.UtcNow - saverSince.Value).TotalMinutes >= OffNightMin)
+        { saverSince = null; StartAutoOff("Screensaver for " + OffNightMin + " min"); }
+        // away: every person in Home Assistant away for 10 minutes, after someone was home
+        if (!OffAway) { awaySince = null; return; }
+        PollPersons();
+        List<string> st; lock (personStates) st = personStates.Values.Select(v => v.state).ToList();
+        if (st.Count == 0 || st.Any(x => x == "unknown" || x == "unavailable")) { awaySince = null; return; }
+        if (st.Any(x => x == "home")) { someoneWasHome = true; awayFired = false; awaySince = null; return; }
+        if (!someoneWasHome || awayFired) return;
+        if (!awaySince.HasValue) awaySince = DateTime.UtcNow;
+        if ((DateTime.UtcNow - awaySince.Value).TotalMinutes >= 10 && idleMs > 600_000 && !SleepAt.HasValue && TvIsOn())
+        { awayFired = true; StartAutoOff("Everyone is away"); }
+    }
+    static void StartAutoOff(string reason)
+    {
+        autoReason = reason; autoSleep = true; sleepWarned = true;
+        SleepAt = DateTime.UtcNow.AddSeconds(60);
+        DebugLog.Info("Web", "auto off in 60 s: " + reason);
+        TvNotify.Pending = JsonSerializer.Serialize(new Dictionary<string, object> { ["title"] = "TV turns off in 1 minute", ["message"] = reason + ". Press any key to keep it on.", ["timeout"] = 30, ["color"] = "indigo" });
+        AddHistory("notify", "TV turns off", reason);
+    }
+    static void PollPersons()
+    {
+        if (personsBusy || !HomeAssistant.Enabled || (DateTime.UtcNow - personsAt).TotalSeconds < 60) return;
+        personsBusy = true; personsAt = DateTime.UtcNow;
+        Task.Run(async () =>
+        {
+            try
+            {
+                // the list of persons once an hour, their states every minute
+                if (personIds.Count == 0 || (DateTime.UtcNow - personListAt).TotalMinutes > 60)
+                {
+                    var ids = await HomeAssistant.PersonIdsAsync().ConfigureAwait(false);
+                    if (ids != null) { personIds = ids; personListAt = DateTime.UtcNow; }
+                }
+                var fresh = new Dictionary<string, (string, string)>();
+                foreach (var id in personIds)
+                {
+                    var s = await HomeAssistant.FetchStateAsync(id).ConfigureAwait(false);
+                    if (s != null) fresh[id] = (s.Name ?? id, s.State ?? "unknown");
+                }
+                lock (personStates) { personStates.Clear(); foreach (var kv in fresh) personStates[kv.Key] = kv.Value; }
+            }
+            catch (Exception ex) { DebugLog.Info("Web", "persons failed: " + ex.Message); }
+            finally { personsBusy = false; }
+        });
+    }
+    static object AutoOffState()
+    {
+        WallLoad();
+        List<object> ps; lock (personStates) ps = personStates.Select(kv => (object)new Dictionary<string, object> { ["entity"] = kv.Key, ["name"] = kv.Value.name, ["state"] = kv.Value.state }).ToList();
+        return new Dictionary<string, object> { ["away"] = OffAway, ["night"] = OffNight, ["night_min"] = OffNightMin, ["persons"] = ps, ["pending"] = autoSleep && SleepAt.HasValue, ["reason"] = autoReason };
+    }
+
+    // ---- backup and restore of everything set on the phone page (a Samsung update can take root and the app away)
+    const string InputsFileB = "/opt/usr/home/owner/data/qh-inputs.json";
+    public static (int, string, byte[]) Backup()
+    {
+        try
+        {
+            string Raw(string f) { try { if (System.IO.File.Exists(f)) { var t = System.IO.File.ReadAllText(f); using (JsonDocument.Parse(t)) { } return t; } } catch { } return "null"; }
+            var sb = new System.Text.StringBuilder();
+            sb.Append("{\"format\":\"quiet-home-backup\",\"version\":1,\"created\":").Append(JsonSerializer.Serialize(DateTimeOffset.Now.ToString("o")));
+            sb.Append(",\"wall\":").Append(Raw(WallCfg)).Append(",\"inputs\":").Append(Raw(InputsFileB)).Append(",\"history\":").Append(Raw(HistCfg));
+            sb.Append(",\"photos\":[");
+            bool first = true;
+            foreach (var n in Photos())
+            {
+                byte[] b; try { b = System.IO.File.ReadAllBytes(System.IO.Path.Combine(PhotoDir, n)); } catch { continue; }
+                if (!first) sb.Append(','); first = false;
+                sb.Append("{\"name\":").Append(JsonSerializer.Serialize(n)).Append(",\"data\":\"").Append(Convert.ToBase64String(b)).Append("\"}");
+            }
+            sb.Append("]}");
+            DebugLog.Info("Web", "backup made (" + sb.Length / 1024 + " KB)");
+            return (200, "application/json; charset=utf-8", System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
+        }
+        catch (Exception ex) { DebugLog.Warn("Web", "backup failed", ex); return (500, "application/json", System.Text.Encoding.UTF8.GetBytes("{\"ok\":false}")); }
+    }
+    /// <summary>Settings part of a backup; the photos come first through the normal photo upload, wall.photo is already renamed by the page.</summary>
+    public static string Restore(string body)
+    {
+        try
+        {
+            using (var d = JsonDocument.Parse(body))
+            {
+                var r = d.RootElement;
+                if (!r.TryGetProperty("format", out var f) || f.GetString() != "quiet-home-backup") return "{\"ok\":false,\"error\":\"not a Quiet Home backup\"}";
+                int n = 0;
+                if (r.TryGetProperty("wall", out var w) && w.ValueKind == JsonValueKind.Object)
+                {
+                    System.IO.File.WriteAllText(WallCfg, w.GetRawText());
+                    wallLoaded = false; SaverHideVals.Clear(); SaverHideExtra.Clear(); WallLoad(); n++;
+                }
+                if (r.TryGetProperty("inputs", out var i) && i.ValueKind == JsonValueKind.Object) { System.IO.File.WriteAllText(InputsFileB, i.GetRawText()); inputOv = null; n++; }
+                if (r.TryGetProperty("history", out var h) && h.ValueKind == JsonValueKind.Array)
+                {
+                    System.IO.File.WriteAllText(HistCfg, h.GetRawText());
+                    lock (history) { history.Clear(); histLoaded = false; HistLoad(); }
+                    n++;
+                }
+                DebugLog.Info("Web", "restore: " + n + " parts");
+                return "{\"ok\":true,\"parts\":" + n + "}";
+            }
+        }
+        catch (Exception ex) { DebugLog.Warn("Web", "restore failed", ex); return "{\"ok\":false,\"error\":\"restore failed\"}"; }
+    }
+
     static void WallSave()
     {
-        try { System.IO.File.WriteAllText(WallCfg, JsonSerializer.Serialize(new Dictionary<string, object> { ["mode"] = WallMode, ["photo"] = WallPhoto, ["dim"] = WallDim, ["saver"] = SaverMin, ["saver_hide_vals"] = SaverHideVals.ToList(), ["saver_hide_extra"] = SaverHideExtra.ToList() })); }
+        try { System.IO.File.WriteAllText(WallCfg, JsonSerializer.Serialize(new Dictionary<string, object> { ["mode"] = WallMode, ["photo"] = WallPhoto, ["dim"] = WallDim, ["saver"] = SaverMin, ["saver_hide_vals"] = SaverHideVals.ToList(), ["saver_hide_extra"] = SaverHideExtra.ToList(), ["off_away"] = OffAway, ["off_night"] = OffNight, ["off_night_min"] = OffNightMin })); }
         catch (Exception ex) { DebugLog.Warn("Web", "wallpaper setting not saved", ex); }
         DebugLog.Info("Web", "wallpaper " + WallMode + (WallMode == "photo" ? " " + WallPhoto : "") + (WallDim ? " dim" : ""));
     }
@@ -756,6 +902,7 @@ public static class WebAdmin
             ["question"] = QuestionJsonObj(), ["last_answer"] = LastAnswer, ["panel"] = TvNotify.PanelOpen,
             ["photos"] = Photos(),
             ["wall"] = WallState(),
+            ["autooff"] = AutoOffState(),
             ["history"] = History(),
             ["privacy"] = new Dictionary<string, object> { ["checks"] = privCache, ["age"] = privCache == null ? -1 : (long)(DateTime.UtcNow - privAt).TotalSeconds }
         };

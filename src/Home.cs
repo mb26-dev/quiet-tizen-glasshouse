@@ -85,6 +85,7 @@ public sealed class QuietHome : NUIApplication
     try{if(NativeCapabilities.GetItemValue("brightness",out var bn,out var bv))WebAdmin.Brightness=bv;WebAdmin.BrMin=brightnessMin;WebAdmin.BrMax=brightnessMax;}catch{}
    }
    while(WebAdmin.Queue.TryDequeue(out var o))WebAct(o);
+   WebAdmin.AutoOffTick(dimmed,appPaused,Environment.TickCount64-lastActivityAt);
    WebAdmin.SleepTick();
   }catch(Exception ex){DebugLog.Warn("Web","pump failed",ex);}
  }
@@ -121,6 +122,7 @@ public sealed class QuietHome : NUIApplication
    case "wall": WebAdmin.WallSet(o.TryGetValue("v",out var wv)?Convert.ToString(wv):"auto",o.TryGetValue("f",out var wf)?Convert.ToString(wf):""); break;
    case "saverpick": WebAdmin.SaverPick(o.TryGetValue("v",out var spk)?Convert.ToString(spk):"",o.TryGetValue("f",out var spw)?Convert.ToString(spw):""); break;
    case "saverset": WebAdmin.SetSaverMin(WebInt(o,"m",5)); break;
+   case "autooff": WebAdmin.AutoOffSet(o.TryGetValue("v",out var aov)?Convert.ToString(aov):"",WebInt(o,"m",60)); break;
    case "photo_delete": WebAdmin.PhotoDelete(o.TryGetValue("f",out var pf)?Convert.ToString(pf):""); break;
    case "poweroff": WebAdmin.Key("XF86PowerOff"); break;
    case "restart": {
@@ -142,6 +144,7 @@ public sealed class QuietHome : NUIApplication
      case "/api/qh/web/log": return WebAdmin.Log();
      case "/api/qh/web/apps": return WebAdmin.Apps();
      case "/api/qh/web/photo": return WebAdmin.PhotoSave(body);
+     case "/api/qh/web/restore": return WebAdmin.Restore(body);
      case "/api/qh/web/act": {
       var o=GlasshouseBackend.ParseObject(body);
       if(o==null||!o.ContainsKey("a"))return "{\"ok\":false,\"error\":\"no action\"}";
@@ -159,6 +162,7 @@ public sealed class QuietHome : NUIApplication
    LanApi.BinHandler=(path,query)=>{
     if(path=="/api/qh/web/icon"){string ic="";foreach(var part in (query??"").TrimStart('?').Split('&'))if(part.StartsWith("id="))ic=Uri.UnescapeDataString(part.Substring(3));return WebAdmin.Icon(ic);}
     if(path=="/api/qh/web/photo"&&(query??"").Contains("f=")){string pf="";foreach(var part in (query??"").TrimStart('?').Split('&'))if(part.StartsWith("f="))pf=Uri.UnescapeDataString(part.Substring(2));return WebAdmin.Photo(pf);}
+    if(path=="/api/qh/web/backup")return WebAdmin.Backup();
     if(path=="/api/qh/web/wallpaper"){string sl="";foreach(var part in (query??"").TrimStart('?').Split('&'))if(part.StartsWith("slot="))sl=Uri.UnescapeDataString(part.Substring(5));return WebAdmin.Wallpaper(sl);}
     return null;
    };

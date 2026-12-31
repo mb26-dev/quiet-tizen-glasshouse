@@ -158,6 +158,28 @@ public static class HomeAssistant
         });
     }
 
+    public static Task<HaEntityState> FetchStateAsync(string id) => Enabled ? FetchState(id) : Task.FromResult<HaEntityState>(null);
+    /// <summary>All person entities with a tracker (for "everyone is away"); one full state list, so call it rarely.</summary>
+    public static async Task<List<string>> PersonIdsAsync()
+    {
+        if (!Enabled) return null;
+        using (var resp = await client.GetAsync(config.Url.TrimEnd('/') + "/api/states").ConfigureAwait(false))
+        {
+            resp.EnsureSuccessStatusCode();
+            using (var st = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
+            using (var doc = await JsonDocument.ParseAsync(st).ConfigureAwait(false))
+            {
+                var l = new List<string>();
+                foreach (var e in doc.RootElement.EnumerateArray())
+                    // only people with at least one tracker (service accounts such as Alexa have none and stay "unknown")
+                    if (e.TryGetProperty("entity_id", out var id) && id.GetString() is string s && s.StartsWith("person.")
+                        && e.TryGetProperty("attributes", out var at) && at.TryGetProperty("device_trackers", out var dt)
+                        && dt.ValueKind == JsonValueKind.Array && dt.GetArrayLength() > 0) l.Add(s);
+                return l;
+            }
+        }
+    }
+
     static async Task<HaEntityState> FetchState(string id)
     {
         using (var resp = await client.GetAsync(config.Url.TrimEnd('/') + "/api/states/" + id).ConfigureAwait(false))

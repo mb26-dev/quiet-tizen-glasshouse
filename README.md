@@ -31,13 +31,15 @@ Tested on a Samsung UA75BU8100 (BU8100, Tizen 6.5) with a Fire TV Stick 4K Max o
 - **Screensaver content.** Switch each screensaver value and each extra line on or off on the phone page.
 - **Message history.** The phone page lists the last 60 popups, questions, camera popups and answers, kept on the TV across restarts.
 - **Inputs.** Rename or hide HDMI inputs on the phone page.
+- **Backup and restore.** One button on the phone page saves everything set there (settings, photos, input names, screensaver choices, messages) as a file; restore brings it back after a reinstall, for example when a Samsung update took root away.
+- **Turns itself off.** Optional: when every person in Home Assistant (with a tracker) has been away for 10 minutes, or at night (22:00 to 06:00) after the screensaver has run for 30 to 120 minutes. The TV warns for one minute first; any key keeps it on.
 - **What the TV really reports.** Model, firmware, Wi-Fi network, chip temperature, use and clock of each CPU core, whether a firmware update has been downloaded, and every running app and service (from the TV's app manager) under Metrics. Nothing on the phone page is a placeholder.
 - **Fast Home key.** When the TV wakes from standby or you press Home, the running launcher is brought back to the front instead of starting a second copy, so there is no flash of the old screen.
 - **Glasshouse UI on Tizen.** The original `home.html` runs in the TV's own WebView (Chromium 85). A small C# backend inside the Quiet Tizen launcher serves it on `127.0.0.1` and answers the API calls Glasshouse expects (apps, inputs, layout, weather).
 - **Home Assistant row.** Lights, fans and switches as tiles. OK toggles, hold OK opens the card, CH up/down dims or changes speed.
 - **Weather and sensor values from HA.** Weather entity plus up to four values (temperature, air quality, power, ...) at the top.
 - **Notifications from HA, over everything.** A small popup bottom right, also on top of HDMI (Fire TV, console). Fired with one HA event.
-- **Screensaver.** Clock, date, weather and up to five values (temperature, PM2.5, CO2, power, ...) over a dimmed wallpaper that changes with the time of day.
+- **Screensaver.** Clock, date, what is playing right now (from the dashboard data), weather and up to five values (temperature, PM2.5, CO2, power, ...) over a dimmed wallpaper that changes with the time of day.
 - **Fire TV remote wakes the TV input.** Press any key on the Fire TV remote while the home screen is open and the TV switches to HDMI 2 at once (needs a rooted Fire TV, see below).
 - **New app icons.** One glass tile style for all apps.
 
