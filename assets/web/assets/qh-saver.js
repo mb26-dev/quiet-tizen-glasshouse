@@ -33,7 +33,7 @@
       'transition:opacity 1.2s ease;pointer-events:none;color:#ece7df;font-family:Manrope,sans-serif}' +
       '#qhSaver.on{opacity:1}' +
       '#qhSaver .bg{position:absolute;left:-3%;top:-3%;right:-3%;bottom:-3%;background-size:cover;background-position:center;' +
-      'opacity:.42;transition:opacity 2s ease, transform 60s linear}' +
+      'opacity:.42;transition:opacity 2s ease}' +
       '#qhSaver .shade{position:absolute;left:0;top:0;right:0;bottom:0;background:radial-gradient(ellipse at center, rgba(0,0,0,.25) 0%, rgba(0,0,0,.7) 100%)}' +
       '#qhSaver .blk{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;' +
       'transition:margin 4s ease, opacity 1.5s ease;white-space:nowrap}' +
@@ -81,7 +81,7 @@
       bg.style.opacity = night ? '0.28' : '0.42';
     }
     bgFlip = !bgFlip;
-    bg.style.transform = bgFlip ? 'scale(1.04) translate(-1%, -0.5%)' : 'scale(1.0) translate(0, 0)';
+    // no slow zoom: a full-screen transform animation kept the TV's web renderer at ~85 % CPU the whole time
   }
   function tick() {
     var d = new Date();
