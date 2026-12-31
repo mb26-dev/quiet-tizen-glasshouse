@@ -276,17 +276,40 @@ public static class WebAdmin
         WallSave();
         return "{\"ok\":true}";
     }
-    // last 60 popups, questions, camera popups and answers (since the app started)
+    // last 60 popups, questions, camera popups and answers, kept in a file so a restart keeps them
+    const string HistCfg = "/opt/usr/home/owner/data/qh-history.json";
     static readonly List<Dictionary<string, object>> history = new List<Dictionary<string, object>>();
+    static bool histLoaded;
+    static void HistLoad()
+    {
+        if (histLoaded) return; histLoaded = true;
+        try
+        {
+            if (!System.IO.File.Exists(HistCfg)) return;
+            using (var d = JsonDocument.Parse(System.IO.File.ReadAllText(HistCfg)))
+                foreach (var x in d.RootElement.EnumerateArray())
+                {
+                    string S(string k) => x.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
+                    long t = x.TryGetProperty("t", out var tv) && tv.ValueKind == JsonValueKind.Number ? tv.GetInt64() : 0;
+                    if (t > 0 && history.Count < 60) history.Add(new Dictionary<string, object> { ["t"] = t, ["kind"] = S("kind"), ["title"] = S("title"), ["text"] = S("text") });
+                }
+        }
+        catch (Exception ex) { DebugLog.Warn("History", "load failed: " + ex.Message); }
+    }
     public static void AddHistory(string kind, string title, string text)
     {
+        string json;
         lock (history)
         {
+            HistLoad();
             history.Insert(0, new Dictionary<string, object> { ["t"] = DateTimeOffset.Now.ToUnixTimeMilliseconds(), ["kind"] = kind, ["title"] = title ?? "", ["text"] = text ?? "" });
-            if (history.Count > 60) history.RemoveAt(history.Count - 1);
+            while (history.Count > 60) history.RemoveAt(history.Count - 1);
+            json = JsonSerializer.Serialize(history);
         }
+        try { var tmp = HistCfg + ".tmp"; System.IO.File.WriteAllText(tmp, json); System.IO.File.Copy(tmp, HistCfg, true); System.IO.File.Delete(tmp); }
+        catch (Exception ex) { DebugLog.Warn("History", "save failed: " + ex.Message); }
     }
-    static List<object> History() { lock (history) return history.Select(h => (object)new Dictionary<string, object>(h)).ToList(); }
+    static List<object> History() { lock (history) { HistLoad(); return history.Select(h => (object)new Dictionary<string, object>(h)).ToList(); } }
 
     // which values and extra lines the screensaver shows (toggled on the phone page)
     public static void SaverPick(string kind, string what)
